@@ -15,7 +15,11 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? 
 
 // ---------- Enfeites da página conforme o tema ----------
 const UI = { natal: ['#1F4D3A', '#C8372D'], aniversario: ['#3D2A6B', '#E0457B'], reveillon: ['#1E2A5A', '#B8862A'], junina: ['#7A3B12', '#D9432B'], festa: ['#1E2A5A', '#E2674A'] };
+const getMode = () => store.get('as-mode', 'auto');
+const isDark = () => { const m = getMode(); return m === 'dark' || (m !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches); };
+let decorKey = 'festa';
 function setDecor(key) {
+  decorKey = key;
   const svg = $('.lights'); const g = $('#bulbs'); let b = '';
   const path = svg.querySelector('path'); path.style.display = 'none';
   if (key === 'natal') {
@@ -31,11 +35,22 @@ function setDecor(key) {
     for (let i = 0; i < 40; i++) { const X = r() * 720, Y = 4 + r() * 44; b += key === 'reveillon' ? `<circle cx="${X}" cy="${Y}" r="${1 + r() * 2}" fill="${cols[i % 3]}"/>` : `<rect x="${X}" y="${Y}" width="9" height="4" rx="1" fill="${cols[i % 4]}" transform="rotate(${r() * 180} ${X} ${Y})"/>`; }
   }
   g.innerHTML = b;
-  const dark = matchMedia('(prefers-color-scheme: dark)').matches; const [c1, c2] = UI[key] || UI.festa;
-  if (!dark) { document.documentElement.style.setProperty('--green', c1); document.documentElement.style.setProperty('--red', c2); }
-  const m = document.querySelector('meta[name=theme-color]'); if (m && !dark) m.content = c1;
+  const dark = isDark(); const [c1, c2] = UI[key] || UI.festa; const rs = document.documentElement.style;
+  if (!dark) { rs.setProperty('--green', c1); rs.setProperty('--red', c2); } else { rs.removeProperty('--green'); rs.removeProperty('--red'); }
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = dark ? '#14201A' : c1;
 }
 setDecor('festa');
+
+// ---------- Aparência: automático / claro / escuro ----------
+const MODES = { auto: ['Automático', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 000 18z" fill="currentColor"/></svg>'], light: ['Claro', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'], dark: ['Escuro', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 13A9 9 0 1111 3a7 7 0 0010 10z"/></svg>'] };
+function applyMode() {
+  const m = getMode(); if (m === 'auto') delete document.documentElement.dataset.mode; else document.documentElement.dataset.mode = m;
+  const b = $('#modebtn'); b.innerHTML = MODES[m][1] + `<span>${MODES[m][0]}</span>`; b.setAttribute('aria-label', `Aparência: ${MODES[m][0]}. Toque pra trocar`);
+  setDecor(decorKey);
+}
+$('#modebtn').addEventListener('click', () => { const order = ['auto', 'light', 'dark']; const next = order[(order.indexOf(getMode()) + 1) % 3]; store.set('as-mode', next); applyMode(); toast(`Aparência: ${MODES[next][0]}`); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setDecor(decorKey));
+applyMode();
 
 const EMBLEM = {
   aniversario: '<svg class="bow" width="90" height="90" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 74c0 14-8 22-4 34" stroke="#7A6F86" stroke-width="2" fill="none"/><ellipse cx="60" cy="44" rx="28" ry="34" fill="#E0457B"/><path d="M55 80h10l-5-6z" fill="#E0457B"/><ellipse cx="50" cy="32" rx="6" ry="10" fill="#fff" opacity=".35"/></svg>',

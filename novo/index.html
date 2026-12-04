@@ -7,6 +7,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js" crossorigin>
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js" crossorigin>
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js" crossorigin>
+<script>try{var m=JSON.parse(localStorage.getItem("as-mode"));if(m==="light"||m==="dark")document.documentElement.dataset.mode=m}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1F4D3A">
 <link rel="icon" href="icon-192.png">
@@ -16,6 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
+:root[data-mode=light]{color-scheme:light}:root[data-mode=dark]{color-scheme:dark}
 :root{color-scheme:light dark;--bg:light-dark(#F7F5F0,#14201A);--card:light-dark(#FFFFFF,#1C2B23);--ink:light-dark(#1D2420,#EEF1EC);--soft:light-dark(#4A524D,#B9C2BC);--line:light-dark(#DDD8CE,#2E4036);--green:light-dark(#1F4D3A,#7FC4A0);--red:light-dark(#C8372D,#F07A6E);--pale:light-dark(#FBEDEA,#3A2321)}
 *{box-sizing:border-box;min-width:0}
 html{overflow-x:hidden}
@@ -120,6 +122,8 @@ input,select,textarea{font:inherit;font-size:17px;width:100%;min-height:50px;pad
 .prow.done .av{background:var(--green);color:var(--bg);border-color:var(--green)}
 input[type=date]{min-width:0;-webkit-appearance:none;appearance:none}
 .wrap{padding-top:8px}
+.modebtn{position:absolute;top:calc(58px + env(safe-area-inset-top));right:max(5vw,16px);z-index:15;height:40px;padding:0 12px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);display:flex;align-items:center;gap:6px;font:600 13px Inter,system-ui,sans-serif;cursor:pointer}
+@media(min-width:720px){.modebtn{right:calc(50% - 340px + max(5vw,16px))}}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));z-index:30;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -127,9 +131,10 @@ input[type=date]{min-width:0;-webkit-appearance:none;appearance:none}
 </head>
 <body>
 <svg class="lights" viewBox="0 0 720 56" preserveAspectRatio="none" aria-hidden="true"><path d="M0,6 Q90,40 180,6 Q270,40 360,6 Q450,40 540,6 Q630,40 720,6" fill="none" stroke="#3B3B3B" stroke-width="1.5"/><g id="bulbs"></g></svg>
+<button class="modebtn" id="modebtn" aria-label="Aparência"></button>
 <main class="wrap" id="app"><div class="sk" style="width:60%;height:44px"></div><div class="sk" style="height:18px;width:80%"></div><div class="sk" style="height:120px"></div></main>
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="app.js?v=21"></script>
+<script type="module" src="app.js?v=22"></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 </body>
 </html>
