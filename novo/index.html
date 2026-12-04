@@ -122,8 +122,10 @@ input,select,textarea{font:inherit;font-size:17px;width:100%;min-height:50px;pad
 .prow.done .av{background:var(--green);color:var(--bg);border-color:var(--green)}
 input[type=date]{min-width:0;-webkit-appearance:none;appearance:none}
 .wrap{padding-top:8px}
-.modebtn{position:absolute;top:calc(58px + env(safe-area-inset-top));right:max(5vw,16px);z-index:15;height:40px;padding:0 12px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);display:flex;align-items:center;gap:6px;font:600 13px Inter,system-ui,sans-serif;cursor:pointer}
-@media(min-width:720px){.modebtn{right:calc(50% - 340px + max(5vw,16px))}}
+.modebtn{position:absolute;top:calc(64px + env(safe-area-inset-top));right:12px;z-index:15;width:36px;height:36px;padding:0;border-radius:50%;border:1.5px solid var(--line);background:var(--card);color:var(--soft);display:grid;place-items:center;cursor:pointer;opacity:.85}
+.modebtn span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media(min-width:720px){.modebtn{right:calc(50% - 340px)}}
+.wrap{padding-top:52px}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));z-index:30;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -134,7 +136,7 @@ input[type=date]{min-width:0;-webkit-appearance:none;appearance:none}
 <button class="modebtn" id="modebtn" aria-label="Aparência"></button>
 <main class="wrap" id="app"><div class="sk" style="width:60%;height:44px"></div><div class="sk" style="height:18px;width:80%"></div><div class="sk" style="height:120px"></div></main>
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="app.js?v=24"></script>
+<script type="module" src="app.js?v=25"></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 </body>
 </html>
