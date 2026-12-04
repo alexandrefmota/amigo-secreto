@@ -18,7 +18,9 @@
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#F7F5F0,#14201A);--card:light-dark(#FFFFFF,#1C2B23);--ink:light-dark(#1D2420,#EEF1EC);--soft:light-dark(#4A524D,#B9C2BC);--line:light-dark(#DDD8CE,#2E4036);--green:light-dark(#1F4D3A,#7FC4A0);--red:light-dark(#C8372D,#F07A6E);--pale:light-dark(#FBEDEA,#3A2321)}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+html{overflow-x:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;overflow-wrap:break-word;-webkit-tap-highlight-color:transparent}
+.msg,.msg *{overflow-wrap:anywhere}
 h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.08;margin:0;text-wrap:balance}
 h1{font-size:clamp(34px,7vw,48px);color:var(--green)} h1 em{color:var(--red);font-weight:500}
 h2{font-size:26px} h3{font-size:21px}
@@ -105,6 +107,19 @@ input,select,textarea{font:inherit;font-size:17px;width:100%;min-height:50px;pad
 .btn.sm{min-height:44px;padding:0 14px;font-size:15px}
 .savebar{position:sticky;bottom:calc(92px + env(safe-area-inset-bottom));z-index:10;margin-top:16px;box-shadow:0 10px 24px -10px rgba(0,0,0,.45)}
 .sk{border-radius:14px;margin:16px 0;background:linear-gradient(110deg,var(--card) 30%,var(--line) 50%,var(--card) 70%);background-size:200% 100%;animation:shim 1.4s linear infinite}
+.plist{list-style:none;margin:14px 0 0;padding:0}
+.prow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.prow:last-child{border:0}
+.av{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--bg);color:var(--green);border:1.5px solid var(--line)}
+.pn{flex:1;min-width:0}.pn b{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pn small{color:var(--soft);font-size:13px}
+.ib{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--bg);border:1.5px solid var(--line);color:var(--ink);cursor:pointer}
+.ib:active{transform:scale(.94)}
+.tick{flex:none;margin:0;cursor:pointer}.tick input{position:absolute;opacity:0;width:1px;height:1px}
+.tick span{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;border:2px dashed var(--line);color:transparent}
+.tick input:checked+span{background:var(--green);border:2px solid var(--green);color:var(--bg)}
+.tick input:focus-visible+span{outline:3px solid var(--red);outline-offset:2px}
+.prow.done .av{background:var(--green);color:var(--bg);border-color:var(--green)}
+input[type=date]{min-width:0;-webkit-appearance:none;appearance:none}
+.wrap{padding-top:8px}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));z-index:30;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -114,7 +129,7 @@ input,select,textarea{font:inherit;font-size:17px;width:100%;min-height:50px;pad
 <svg class="lights" viewBox="0 0 720 56" preserveAspectRatio="none" aria-hidden="true"><path d="M0,6 Q90,40 180,6 Q270,40 360,6 Q450,40 540,6 Q630,40 720,6" fill="none" stroke="#3B3B3B" stroke-width="1.5"/><g id="bulbs"></g></svg>
 <main class="wrap" id="app"><div class="sk" style="width:60%;height:44px"></div><div class="sk" style="height:18px;width:80%"></div><div class="sk" style="height:120px"></div></main>
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="app.js?v=19"></script>
+<script type="module" src="app.js?v=21"></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 </body>
 </html>

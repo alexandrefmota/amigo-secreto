@@ -412,12 +412,17 @@ async function pageOrgGroup(gid, aba) {
   const criado = Q.has('criado') ? `<div class="note" style="background:light-dark(#E3F1E8,#21402F)"><b>Sorteio feito!</b> Agora é só mandar cada link no privado. Já tem um convite pronto pro grupo aqui embaixo 👇</div>` : '';
   app.innerHTML = head + criado + (Q.has('criado') ? inviteCard() : '') + `<div class="note"><b>Não toque nos links dos outros</b>, senão você descobre quem a pessoa tirou.</div>
   <section class="card"><h2>Mande no privado</h2><p class="soft small" style="margin:6px 0 0"><span id="cnt">${nSent}</span> de ${o.msgs.length} enviados</p><div id="pb">${bar(nSent, o.msgs.length)}</div>
-  ${o.msgs.map((m, i) => `<div class="msg ${sent[i] ? 'done' : ''}"><b>Para: ${esc(m.to)}</b><p class="soft small" style="margin:4px 0 0">${esc(m.text)}</p>
-    <div class="row" style="margin-top:10px"><button class="btn" data-copy="${i}">Copiar mensagem</button><a class="btn alt" data-open="${i}" href="${esc(m.url)}" target="_blank" rel="noopener">Abrir link</a><label class="chk"><input type="checkbox" data-sent="${i}" ${sent[i] ? 'checked' : ''}> Enviado</label></div></div>`).join('')}</section>
+  <ul class="plist">${o.msgs.map((m, i) => { const kid = /\(p(or|elo|ela) /.test(m.to); const [who, by] = kid ? [m.to.replace(/^.*\(p(?:or|elo|ela) (.*)\)$/, '$1'), m.to.replace(/\s*\(.*$/, '')] : [m.to, '']; return `<li class="prow ${sent[i] ? 'done' : ''}" data-row="${i}">
+    <span class="av" aria-hidden="true">${esc(who.trim().charAt(0).toUpperCase())}</span>
+    <span class="pn"><b>${esc(who)}</b><small>${by ? `mandar pra ${esc(by)}` : sent[i] ? 'enviado' : 'não enviado'}</small></span>
+    <button class="ib" data-copy="${i}" aria-label="Copiar mensagem de ${esc(who)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/></svg></button>
+    <a class="ib" href="${esc(m.url)}" target="_blank" rel="noopener" aria-label="Abrir link de ${esc(who)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg></a>
+    <label class="tick" aria-label="Marcar ${esc(who)} como enviado"><input type="checkbox" data-sent="${i}" ${sent[i] ? 'checked' : ''}><span>${ICON.check}</span></label></li>`; }).join('')}</ul>
+  <p class="soft small" style="margin:12px 0 0">Toque em copiar e cole no WhatsApp da pessoa. Já marca como enviado.</p></section>
   <section class="card"><h2>Mensagem pro grupo <span class="soft small" style="font-family:Inter">(opcional)</span></h2><p class="msg small">${esc(groupMsg)}</p><button class="btn alt" id="copyGroup">Copiar mensagem do grupo</button></section>${Q.has('criado') ? '' : inviteCard()}`;
   bindInvite(group);
   const setSent = async (i, val) => {
-    sent[i] = val; const c = app.querySelector(`[data-sent="${i}"]`); if (c) { c.checked = val; c.closest('.msg').classList.toggle('done', val); }
+    sent[i] = val; const c = app.querySelector(`[data-sent="${i}"]`); if (c) { c.checked = val; const row = c.closest('.prow'); row.classList.toggle('done', val); const sm = row.querySelector('.pn small'); if (!/mandar pra/.test(sm.textContent)) sm.textContent = val ? 'enviado' : 'não enviado'; }
     const n = Object.values(sent).filter(Boolean).length; $('#cnt').textContent = n; $('#pb').innerHTML = bar(n, o.msgs.length);
     try { await F.updateDoc(F.doc(db, 'orgs', gid), { sent }); } catch { toast('Não deu pra salvar a marcação'); }
   };
