@@ -105,10 +105,16 @@ async function fb() {
     import(`https://www.gstatic.com/firebasejs/${FB}/firebase-auth.js`),
   ]);
   const fa = initializeApp(firebaseConfig);
-  F = fs; A = au; db = fs.getFirestore(fa); auth = au.getAuth(fa);
+  F = fs; A = au; auth = au.getAuth(fa);
+  try { db = fs.initializeFirestore(fa, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); } catch { db = fs.getFirestore(fa); }
   await new Promise((res) => { const off = au.onAuthStateChanged(auth, (u) => { user = u; off(); res(); }); });
-  if (user && !user.isAnonymous && user.emailVerified) { try { await fs.getDocs(fs.query(fs.collection(db, 'groups'), fs.limit(1))); devFlag = true; } catch { devFlag = false; } }
   return db;
+}
+let devChecked = false;
+async function checkDev() {
+  if (devChecked) return devFlag; devChecked = true;
+  if (user && !user.isAnonymous && user.emailVerified) { try { await F.getDocs(F.query(F.collection(db, 'groups'), F.limit(1))); devFlag = true; } catch { devFlag = false; } }
+  return devFlag;
 }
 const myEmail = () => (user?.email || store.get('as-email', '') || '').toLowerCase();
 const verified = () => !!user && !user.isAnonymous && !!user.emailVerified;
@@ -164,6 +170,8 @@ function directions(g) {
     <a class="btn alt sm" href="https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff%5Bformatted_address%5D=${q}" target="_blank" rel="noopener">Uber</a>` : ''}</div></div>`;
 }
 
+const skeleton = () => `<div class="sk" style="width:60%;height:44px"></div><div class="sk" style="height:18px;width:80%"></div><div class="sk" style="height:120px"></div><div class="sk" style="height:120px"></div>`;
+
 // ---------- Login ----------
 const GLOGO = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function loginCard(intro) {
@@ -218,7 +226,8 @@ async function finishEmailLogin() {
 }
 
 // ---------- Home: seleção de perfil ----------
-function pageHome() {
+async function pageHome() {
+  await checkDev();
   app.innerHTML = homeNav('home') + `<h1>Amigo <em>secreto</em></h1>
   <p class="soft">Sorteio, links pro WhatsApp e lista de presentes, tudo num lugar só. Como você quer entrar?</p>
   <div class="profiles">
@@ -374,6 +383,7 @@ async function pageOrgHome() {
   }));
 }
 async function pageOrgGroup(gid, aba) {
+  await checkDev();
   if (!user || (user.isAnonymous && !myEmail())) { app.innerHTML = `${backLink('./', 'Início')}<h1>Entrar</h1>${loginCard()}`; bindLogin(location.search); return; }
   let o = null; try { const s = await F.getDoc(F.doc(db, 'orgs', gid)); o = s.exists() ? s.data() : null; } catch {}
   if (!o || o.deleted) return fail('Não encontrei esse amigo secreto.');
@@ -661,6 +671,7 @@ async function pageLegacyAdmin(aid) {
 
 // ---------- Desenvolvedor ----------
 async function pageDev() {
+  await checkDev();
   if (!user) { app.innerHTML = homeNav('dev') + `${backLink('./', 'Início')}<h1>Área do <em>desenvolvedor</em></h1>${devLoginCard()}`; bindDevLogin(); return; }
   if (user.isAnonymous) { app.innerHTML = homeNav('dev') + `${backLink('./', 'Início')}<h1>Área do <em>desenvolvedor</em></h1>${devLoginCard()}`; bindDevLogin(); return; }
   if (!user.emailVerified) return fail('Confirme seu e-mail pelo link que enviamos e entre de novo.');
@@ -701,6 +712,15 @@ function pageImport() {
 // ---------- Roteamento ----------
 (async () => {
   try {
+    const p0 = Q.get('p');
+    // Telas que não precisam esperar o Firebase aparecem na hora
+    if (!Q.has('login') && !Q.has('g') && !Q.has('admin') && !location.search) { app.innerHTML = skeleton(); }
+    if (p0 === 'org' && !Q.has('g') && !store.get('as-email', '')) {
+      app.innerHTML = homeNav('org') + `${backLink('./', 'Início')}<h1>Área do <em>organizador</em></h1><p class="soft">Digite seu e-mail e já comece a criar. Sem senha.</p>${Q.has('como') ? howTo() : ''}${loginCard()}${Q.has('como') ? '' : howTo()}`;
+      fb().catch(() => {}); bindLogin(Q.has('novo') ? '?p=org&novo=1' : '?p=org&novo=1'); return;
+    }
+    if (p0 === 'part') { pagePartInfo(); return; }
+    app.innerHTML = skeleton();
     await fb();
     if (Q.has('login')) return finishEmailLogin();
     const next = store.get('as-next', null);

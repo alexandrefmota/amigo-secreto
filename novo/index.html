@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Amigo secreto</title>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1F4D3A">
 <link rel="icon" href="icon-192.png">
@@ -101,6 +104,7 @@ input,select,textarea{font:inherit;font-size:17px;width:100%;min-height:50px;pad
 .dirs{margin-top:14px;display:grid;gap:8px;justify-items:start}.center .dirs{justify-items:center}.dirs>span{display:inline-flex;gap:6px;align-items:center;font-weight:600}
 .btn.sm{min-height:44px;padding:0 14px;font-size:15px}
 .savebar{position:sticky;bottom:calc(92px + env(safe-area-inset-bottom));z-index:10;margin-top:16px;box-shadow:0 10px 24px -10px rgba(0,0,0,.45)}
+.sk{border-radius:14px;margin:16px 0;background:linear-gradient(110deg,var(--card) 30%,var(--line) 50%,var(--card) 70%);background-size:200% 100%;animation:shim 1.4s linear infinite}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));z-index:30;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -108,9 +112,9 @@ input,select,textarea{font:inherit;font-size:17px;width:100%;min-height:50px;pad
 </head>
 <body>
 <svg class="lights" viewBox="0 0 720 56" preserveAspectRatio="none" aria-hidden="true"><path d="M0,6 Q90,40 180,6 Q270,40 360,6 Q450,40 540,6 Q630,40 720,6" fill="none" stroke="#3B3B3B" stroke-width="1.5"/><g id="bulbs"></g></svg>
-<main class="wrap" id="app"><p class="soft">Carregando…</p></main>
+<main class="wrap" id="app"><div class="sk" style="width:60%;height:44px"></div><div class="sk" style="height:18px;width:80%"></div><div class="sk" style="height:120px"></div></main>
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="app.js?v=18"></script>
+<script type="module" src="app.js?v=19"></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 </body>
 </html>
