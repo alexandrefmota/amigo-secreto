@@ -107,7 +107,7 @@ const orgNav = (active) => tabs([['home', 'Início', './', 'home'], ['sorteios',
 const homeNav = (active) => tabs([['home', 'Início', './', 'home'], ['part', 'Participante', '?p=part', 'gift'], ['org', 'Organizador', '?p=org', 'star'], ['dev', 'Dev', '?p=dev', 'chart']], active);
 const backLink = (href, label) => `<a class="back" href="${href}">${ICON.back}${esc(label)}</a>`;
 const bar = (n, total) => `<div class="bar" role="progressbar" aria-valuenow="${n}" aria-valuemax="${total}"><i style="width:${total ? (n / total) * 100 : 0}%"></i></div>`;
-const userBox = () => (user && (!user.isAnonymous || myEmail())) ? `<div class="userbox"><span>Logado com: <b>${esc(myEmail() || 'Organizador')}</b>${isDev() ? ' (dev)' : ''} – <button class="link inline" id="logout">Sair</button></span></div>` : '';
+const userBox = () => (user && (!user.isAnonymous || myEmail())) ? `<div class="userbox"><span>Logado com: <b>${esc(myEmail() || 'Organizador')}</b>${isDev() ? ' (dev)' : ''} – <button class="link inline" id="logout" style="text-decoration:none;display:inline-flex;align-items:center;gap:4px;vertical-align:-3px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>Sair</button></span></div>` : '';
 const bindLogout = () => { const b = $('#logout'); if (b) b.addEventListener('click', async () => { if (user?.isAnonymous) store.set('as-email', ''); else await A.signOut(auth); location.href = './'; }); };
 const fail = (t) => { app.innerHTML = `<h1>Ops</h1><p class="soft">${esc(t)}</p><a class="btn alt" href="./">Página inicial</a>`; };
 
