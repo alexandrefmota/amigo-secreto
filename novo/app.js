@@ -242,7 +242,6 @@ async function finishEmailLogin() {
 
 // ---------- Home: seleção de perfil ----------
 async function pageHome() {
-  await checkDev();
   app.innerHTML = homeNav('home') + `<h1>Amigo <em>secreto</em></h1>
   <p class="soft">Sorteio, links pro WhatsApp e lista de presentes, tudo num lugar só. Como você quer entrar?</p>
   <div class="profiles">
@@ -311,9 +310,8 @@ async function pageReveal(gid, code, aba) {
 
 // Página pública do grupo (link geral; serve também pra quem recebeu o link antigo)
 async function pageGroup(gid, aba) {
-  const group = await getGroup(gid); if (!group || group.deleted) return fail(group ? 'Esse amigo secreto foi encerrado pelo organizador.' : 'Não encontrei esse amigo secreto. Confere o link.');
-  setDecor(themeOf(group));
-  const wishes = await getWishes(gid); const done = group.names.filter((n) => hasWish(wishes[n])).length;
+  const [group, wishes] = await Promise.all([getGroup(gid), getWishes(gid)]); if (!group || group.deleted) return fail(group ? 'Esse amigo secreto foi encerrado pelo organizador.' : 'Não encontrei esse amigo secreto. Confere o link.');
+  setDecor(themeOf(group)); const done = group.names.filter((n) => hasWish(wishes[n])).length;
   const g = encodeURIComponent(gid);
   const head = `<h1>${titleHTML(group.title)}</h1><p class="soft">${info(group)}${group.value ? ` · presente de até R$&nbsp;${esc(group.value)}` : ''}</p>${directions(group)}
   ${tabs([['meus', 'Cadastrar', `?g=${g}`, 'edit'], ['lista', `Lista (${done})`, `?g=${g}&aba=lista`, 'gift']], aba === 'lista' ? 'lista' : 'meus')}`;
@@ -331,6 +329,7 @@ async function deleteGroup(gid) {
   batch.update(F.doc(db, 'orgs', gid), { deleted: true, editor: myEmail() });
   batch.update(F.doc(db, 'groups', gid), { deleted: true, editor: myEmail() });
   await batch.commit();
+  const ck = 'as-orgs-' + myEmail(); store.set(ck, store.get(ck, []).filter((x) => x.id !== gid));
 }
 async function pageEdit(gid) {
   if (!user || (user.isAnonymous && !myEmail())) { app.innerHTML = homeNav('org') + `<h1>Entrar</h1>${loginCard()}`; bindLogin(location.search); return; }
@@ -355,7 +354,7 @@ async function pageEdit(gid) {
     e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Salvando…';
     const title = $('#t').value.trim(); const ed = myEmail();
     const upd = { title, date: $('#d').value, time: $('#h').value.trim(), place: $('#p').value.trim(), value: $('#v').value.trim(), extras: $('#x').value.trim(), note: $('#nt').value.trim(), theme: pickedTheme(), mapLink: cleanLink($('#ml').value), editor: ed };
-    try { const batch = F.writeBatch(db); batch.update(F.doc(db, 'groups', gid), upd); if (title !== o.title) batch.update(F.doc(db, 'orgs', gid), { title, editor: ed }); await batch.commit(); toast('Salvo!'); location.href = `?p=org&g=${G}`; }
+    try { const batch = F.writeBatch(db); batch.update(F.doc(db, 'groups', gid), upd); if (title !== o.title) batch.update(F.doc(db, 'orgs', gid), { title, editor: ed }); await batch.commit(); { const ck = 'as-orgs-' + myEmail(); store.set(ck, store.get(ck, []).map((x) => (x.id === gid ? { ...x, title } : x))); } toast('Salvo!'); location.href = `?p=org&g=${G}`; }
     catch (err) { console.error(err); toast('Não deu pra salvar'); b.disabled = false; b.textContent = 'Salvar alterações'; }
   });
   $('#del').addEventListener('click', async (e) => {
@@ -374,35 +373,44 @@ async function pageOrgHome() {
     app.innerHTML = homeNav('org') + `${backLink('./', 'Início')}<h1>Área do <em>organizador</em></h1><p class="soft">Digite seu e-mail e já comece a criar. Sem senha.</p>${Q.has('como') ? howTo() : ''}${loginCard()}${Q.has('como') ? '' : howTo()}`;
     bindLogin('?p=org&novo=1'); return;
   }
+  const ck = 'as-orgs-' + myEmail();
+  const render = (list) => {
+  const legacy = store.get('as-mine', []).filter((x) => !list.some((o) => o.title === x.t));
+    app.innerHTML = orgNav('sorteios') + `${backLink('./', 'Início')}<h1>Meus amigos <em>secretos</em></h1>${userBox()}
+    <a class="btn full big" href="?p=org&novo=1" style="margin-top:18px">+ Criar amigo secreto</a>
+    ${list.length ? list.map((o) => { const G = encodeURIComponent(o.id); return `<div class="card item2"><a class="item2main" href="?p=org&g=${G}"><b>${esc(o.title)}</b><small>${o.n} participantes · ${o.s} links enviados</small></a>
+      <div class="item2act"><a class="iconbtn" href="?p=org&g=${G}&editar=1" aria-label="Editar ${esc(o.title)}">${NAV.edit}<span>Editar</span></a><button class="iconbtn danger" data-del="${esc(o.id)}" data-t="${esc(o.title)}" aria-label="Excluir ${esc(o.title)}">${TRASH}<span>Excluir</span></button></div></div>`; }).join('')
+      : `<section class="card"><p class="soft" style="margin:0">Você ainda não tem nenhum amigo secreto. Toque em <b>Criar</b> pra começar.</p></section>`}
+    ${legacy.length ? `<section class="card"><h2>Sorteios deste aparelho</h2><p class="soft small" style="margin:6px 0 0">Criados antes do login. Abra e toque em “Trazer pro meu perfil”.</p><ul class="list">${legacy.map((x) => `<li><a href="?admin=${encodeURIComponent(x.a)}">${esc(x.t)}</a></li>`).join('')}</ul></section>` : ''}
+    ${list.length ? '' : howTo()}`;
+    bindLogout();
+    app.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+      if (!b.dataset.sure) { b.dataset.sure = 1; b.querySelector('span').textContent = 'Confirmar?'; b.classList.add('sure'); toast(`Toque de novo pra excluir “${b.dataset.t}”`); setTimeout(() => { delete b.dataset.sure; b.classList.remove('sure'); b.querySelector('span').textContent = 'Excluir'; }, 4000); return; }
+      try { await deleteGroup(b.dataset.del); toast('Excluído'); b.closest('.item2').remove(); } catch (e) { console.error(e); toast('Não deu pra excluir'); }
+    }));
+  
+  };
+  const cached = store.get(ck, null); if (cached) render(cached);
   const qs = [F.getDocs(F.query(F.collection(db, 'orgs'), F.where('ownerUid', '==', user.uid)))];
   if (verified()) qs.push(F.getDocs(F.query(F.collection(db, 'orgs'), F.where('ownerEmail', '==', user.email.toLowerCase()))));
-  const seen = {}; (await Promise.all(qs.map((q) => q.catch(() => null)))).forEach((snap) => snap && snap.forEach((d) => (seen[d.id] = { id: d.id, ...d.data() })));
-  let gids = []; try { const ix = await F.getDoc(await indexRef(myEmail())); if (ix.exists()) gids = ix.data().gids || []; } catch {}
+  const ixP = indexRef(myEmail()).then((r) => F.getDoc(r)).then((ix) => (ix.exists() ? ix.data().gids || [] : [])).catch(() => []);
+  const [snaps, gids] = await Promise.all([Promise.all(qs.map((q) => q.catch(() => null))), ixP]);
+  const seen = {}; snaps.forEach((snap) => snap && snap.forEach((d) => (seen[d.id] = { id: d.id, ...d.data() })));
   await Promise.all(gids.filter((g) => !seen[g]).map(async (g) => { try { const d = await F.getDoc(F.doc(db, 'orgs', g)); if (d.exists()) seen[g] = { id: g, ...d.data() }; } catch {} }));
   if (user.isAnonymous) Object.keys(seen).forEach((g) => { if (seen[g].ownerEmail !== myEmail()) delete seen[g]; });
   Object.keys(seen).filter((g) => !gids.includes(g)).forEach((g) => addToIndex(myEmail(), g).catch(() => {}));
-  const list = Object.values(seen).filter((o) => !o.deleted);
-  list.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-  const legacy = store.get('as-mine', []).filter((x) => !list.some((o) => o.title === x.t));
-  app.innerHTML = orgNav('sorteios') + `${backLink('./', 'Início')}<h1>Meus amigos <em>secretos</em></h1>${userBox()}
-  <a class="btn full big" href="?p=org&novo=1" style="margin-top:18px">+ Criar amigo secreto</a>
-  ${list.length ? list.map((o) => { const G = encodeURIComponent(o.id); return `<div class="card item2"><a class="item2main" href="?p=org&g=${G}"><b>${esc(o.title)}</b><small>${o.msgs.length} participantes · ${Object.values(o.sent || {}).filter(Boolean).length} links enviados</small></a>
-    <div class="item2act"><a class="iconbtn" href="?p=org&g=${G}&editar=1" aria-label="Editar ${esc(o.title)}">${NAV.edit}<span>Editar</span></a><button class="iconbtn danger" data-del="${esc(o.id)}" data-t="${esc(o.title)}" aria-label="Excluir ${esc(o.title)}">${TRASH}<span>Excluir</span></button></div></div>`; }).join('')
-    : `<section class="card"><p class="soft" style="margin:0">Você ainda não tem nenhum amigo secreto. Toque em <b>Criar</b> pra começar.</p></section>`}
-  ${legacy.length ? `<section class="card"><h2>Sorteios deste aparelho</h2><p class="soft small" style="margin:6px 0 0">Criados antes do login. Abra e toque em “Trazer pro meu perfil”.</p><ul class="list">${legacy.map((x) => `<li><a href="?admin=${encodeURIComponent(x.a)}">${esc(x.t)}</a></li>`).join('')}</ul></section>` : ''}
-  ${list.length ? '' : howTo()}`;
-  bindLogout();
-  app.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
-    if (!b.dataset.sure) { b.dataset.sure = 1; b.querySelector('span').textContent = 'Confirmar?'; b.classList.add('sure'); toast(`Toque de novo pra excluir “${b.dataset.t}”`); setTimeout(() => { delete b.dataset.sure; b.classList.remove('sure'); b.querySelector('span').textContent = 'Excluir'; }, 4000); return; }
-    try { await deleteGroup(b.dataset.del); toast('Excluído'); b.closest('.item2').remove(); } catch (e) { console.error(e); toast('Não deu pra excluir'); }
-  }));
+  const full = Object.values(seen).filter((o) => !o.deleted);
+  full.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+  const list = full.map((o) => ({ id: o.id, title: o.title, n: o.msgs.length, s: Object.values(o.sent || {}).filter(Boolean).length }));
+  store.set(ck, list);
+  if (JSON.stringify(list) !== JSON.stringify(cached)) render(list);
 }
 async function pageOrgGroup(gid, aba) {
-  await checkDev();
+  checkDev();
   if (!user || (user.isAnonymous && !myEmail())) { app.innerHTML = `${backLink('./', 'Início')}<h1>Entrar</h1>${loginCard()}`; bindLogin(location.search); return; }
-  let o = null; try { const s = await F.getDoc(F.doc(db, 'orgs', gid)); o = s.exists() ? s.data() : null; } catch {}
-  if (!o || o.deleted) return fail('Não encontrei esse amigo secreto.');
-  const group = await getGroup(gid); const wishes = await getWishes(gid); setDecor(themeOf(group));
+  const [o, group, wishes] = await Promise.all([F.getDoc(F.doc(db, 'orgs', gid)).then((s) => (s.exists() ? s.data() : null)).catch(() => null), getGroup(gid), getWishes(gid)]);
+  if (!o || o.deleted || !group) return fail('Não encontrei esse amigo secreto.');
+  setDecor(themeOf(group));
   const sent = o.sent || {}; const G = encodeURIComponent(gid);
   const done = group.names.filter((n) => hasWish(wishes[n])).length;
   const nSent = Object.values(sent).filter(Boolean).length;
