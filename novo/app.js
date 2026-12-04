@@ -322,12 +322,12 @@ async function pageOrgGroup(gid, aba) {
     <label for="aiextra">Quer acrescentar algo? <span class="soft">(opcional)</span></label><input id="aiextra" maxlength="120" placeholder="Ex.: praia, churrasco, árvore de Natal, cachorro…">
     <div id="aiout"></div><div class="row" style="margin-top:12px"><button class="btn" id="aigo">Gerar imagem</button></div></section>`;
   const criado = Q.has('criado') ? `<div class="note" style="background:light-dark(#E3F1E8,#21402F)"><b>Sorteio feito!</b> Agora é só mandar cada link no privado. Que tal gerar uma imagem pro grupo? 👇</div>` : '';
-  app.innerHTML = head + criado + (Q.has('criado') ? aiCard : '') + `<div class="note"><b>Não toque nos links dos outros</b>, senão você descobre quem a pessoa tirou.</div>
+  app.innerHTML = head + criado + (Q.has('criado') ? inviteCard() + aiCard : '') + `<div class="note"><b>Não toque nos links dos outros</b>, senão você descobre quem a pessoa tirou.</div>
   <section class="card"><h2>Mande no privado</h2><p class="soft small" style="margin:6px 0 0"><span id="cnt">${nSent}</span> de ${o.msgs.length} enviados</p><div id="pb">${bar(nSent, o.msgs.length)}</div>
   ${o.msgs.map((m, i) => `<div class="msg ${sent[i] ? 'done' : ''}"><b>Para: ${esc(m.to)}</b><p class="soft small" style="margin:4px 0 0">${esc(m.text)}</p>
     <div class="row" style="margin-top:10px"><button class="btn" data-copy="${i}">Copiar mensagem</button><a class="btn alt" data-open="${i}" href="${esc(m.url)}" target="_blank" rel="noopener">Abrir link</a><label class="chk"><input type="checkbox" data-sent="${i}" ${sent[i] ? 'checked' : ''}> Enviado</label></div></div>`).join('')}</section>
-  <section class="card"><h2>Mensagem pro grupo <span class="soft small" style="font-family:Inter">(opcional)</span></h2><p class="msg small">${esc(groupMsg)}</p><button class="btn alt" id="copyGroup">Copiar mensagem do grupo</button></section>${Q.has('criado') ? '' : aiCard}`;
-  bindAI(o.title);
+  <section class="card"><h2>Mensagem pro grupo <span class="soft small" style="font-family:Inter">(opcional)</span></h2><p class="msg small">${esc(groupMsg)}</p><button class="btn alt" id="copyGroup">Copiar mensagem do grupo</button></section>${Q.has('criado') ? '' : inviteCard() + aiCard}`;
+  bindAI(o.title); bindInvite(o.title, group);
   const setSent = async (i, val) => {
     sent[i] = val; const c = app.querySelector(`[data-sent="${i}"]`); if (c) { c.checked = val; c.closest('.msg').classList.toggle('done', val); }
     const n = Object.values(sent).filter(Boolean).length; $('#cnt').textContent = n; $('#pb').innerHTML = bar(n, o.msgs.length);
@@ -336,6 +336,66 @@ async function pageOrgGroup(gid, aba) {
   app.addEventListener('click', (e) => { const b = e.target.closest('[data-copy]'); if (b) { const m = o.msgs[b.dataset.copy]; copy(m.text + '\n' + m.url, 'Mensagem copiada!'); if (!sent[b.dataset.copy]) setSent(b.dataset.copy, true); } });
   $('#copyGroup').addEventListener('click', () => copy(groupMsg));
   app.addEventListener('change', (e) => { const c = e.target.closest('[data-sent]'); if (c) setSent(c.dataset.sent, c.checked); });
+}
+
+// ---------- Convite automático (desenhado no próprio aparelho, sem IA) ----------
+async function drawInvite(t, g) {
+  try { await Promise.all([document.fonts.load('600 120px Fraunces'), document.fonts.load('italic 500 120px Fraunces'), document.fonts.load('600 30px Inter'), document.fonts.load('500 30px Inter')]); } catch {}
+  const W = 1080, H = 1080, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const SERIF = 'Fraunces, Georgia, serif', SANS = 'Inter, system-ui, sans-serif';
+  x.fillStyle = '#F7F5F0'; x.fillRect(0, 0, W, H);
+  // pisca-pisca
+  x.strokeStyle = '#3B3B3B'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(0, 10);
+  for (let s = 0; s < 4; s++) x.quadraticCurveTo(s * 270 + 135, 64, s * 270 + 270, 10); x.stroke();
+  const cols = ['#C8372D', '#2F6B4F', '#D9A13B'];
+  for (let s = 0; s < 4; s++) [[67, 30], [135, 37], [202, 30]].forEach(([bx, by], i) => { const X = s * 270 + bx; x.fillStyle = '#3B3B3B'; x.fillRect(X - 4, by - 2, 8, 9); x.fillStyle = cols[(s * 3 + i) % 3]; x.beginPath(); x.ellipse(X, by + 20, 10, 15, 0, 0, Math.PI * 2); x.fill(); });
+  // laço
+  const P = (d, color, ox, oy, sc) => { x.save(); x.translate(ox, oy); x.scale(sc, sc); x.fillStyle = color; x.fill(new Path2D(d)); x.restore(); };
+  [['M56,56 L38,106 L48,100 L54,112 L64,60Z', '#A82E25'], ['M64,56 L82,106 L72,100 L66,112 L56,60Z', '#A82E25'], ['M60,50 C30,18 6,28 12,52 C18,74 46,66 60,50Z', '#C8372D'], ['M60,50 C90,18 114,28 108,52 C102,74 74,66 60,50Z', '#C8372D'], ['M57,41 h6 a6,6 0 0 1 6,6 v8 a6,6 0 0 1 -6,6 h-6 a6,6 0 0 1 -6,-6 v-8 a6,6 0 0 1 6,-6Z', '#9E2A22']].forEach(([d, col]) => P(d, col, 820, 120, 1.25));
+  // pinha
+  x.save(); x.translate(845, 330); x.scale(1.05, 1.05); x.strokeStyle = '#2F6B4F'; x.lineWidth = 4; x.lineCap = 'round'; x.stroke(new Path2D('M50,34 L22,12 M50,34 L38,4 M50,34 L62,4 M50,34 L78,12 M50,34 L12,28 M50,34 L88,28'));
+  x.fillStyle = '#8A5A3B'; x.fill(new Path2D('M50,30 C76,30 84,72 72,102 C65,120 35,120 28,102 C16,72 24,30 50,30Z'));
+  x.strokeStyle = '#C49068'; x.lineWidth = 3; x.stroke(new Path2D('M30,52 Q40,62 50,52 Q60,62 70,52 M27,70 Q38,80 50,70 Q62,80 73,70 M29,88 Q39,98 50,88 Q61,98 71,88'));
+  x.fillStyle = '#C8372D'; [[40, 28], [52, 23], [62, 30]].forEach(([a, b]) => { x.beginPath(); x.arc(a, b, 6, 0, Math.PI * 2); x.fill(); }); x.restore();
+  // rótulo
+  x.fillStyle = '#C8372D'; x.font = `600 26px ${SANS}`; if ('letterSpacing' in x) x.letterSpacing = '5px';
+  x.strokeStyle = '#C8372D'; x.lineWidth = 3; x.lineCap = 'round'; x.stroke(new Path2D('M110,160 v28 M96,174 h28 M100,164 l20,20 M120,164 l-20,20')); x.fillText('AMIGO SECRETO', 140, 184); if ('letterSpacing' in x) x.letterSpacing = '0px';
+  // título (última palavra em vermelho itálico)
+  const words = String(t).trim().split(/\s+/); const l2 = words.length > 1 ? words.pop() : ''; const l1 = words.join(' ');
+  const maxW = 700; let fs = 132;
+  const fit = () => { x.font = `600 ${fs}px ${SERIF}`; const w1 = x.measureText(l1).width; x.font = `italic 500 ${fs}px ${SERIF}`; const w2 = x.measureText(l2).width; return Math.max(w1, w2); };
+  while (fs > 56 && fit() > maxW) fs -= 4;
+  x.fillStyle = '#1F4D3A'; x.font = `600 ${fs}px ${SERIF}`; x.fillText(l1, 96, 210 + fs);
+  if (l2) { x.fillStyle = '#C8372D'; x.font = `italic 500 ${fs}px ${SERIF}`; x.fillText(l2, 96, 210 + fs * 2); }
+  let y = 210 + fs * (l2 ? 2 : 1) + 70;
+  x.fillStyle = '#4A524D'; x.font = `500 32px ${SANS}`; x.fillText(g.value ? `Troca de presentes de até R$ ${g.value}` : 'Troca de presentes', 96, y);
+  // informações
+  const top = 760; x.fillStyle = '#D9D5CC'; x.fillRect(96, top, W - 192, 2);
+  const cell = (label, val, cx, cy, color) => { x.fillStyle = '#6B716D'; x.font = `600 20px ${SANS}`; if ('letterSpacing' in x) x.letterSpacing = '3px'; x.fillText(label, cx, cy); if ('letterSpacing' in x) x.letterSpacing = '0px'; x.fillStyle = color || '#1D2420'; x.font = `600 40px ${SANS}`; x.fillText(val, cx, cy + 50); };
+  let cx = 96; const fmtD = g.date ? fmtDate(g.date) : '';
+  if (fmtD) { cell('DATA', fmtD, cx, top + 50, '#C8372D'); cx += 220; }
+  if (g.time) { cell('HORÁRIO', g.time, cx, top + 50, '#C8372D'); cx += 220; }
+  if (!fmtD && !g.time) cell('QUANDO', 'Em breve', cx, top + 50, '#C8372D');
+  if (g.place) {
+    x.fillStyle = '#6B716D'; x.font = `600 20px ${SANS}`; if ('letterSpacing' in x) x.letterSpacing = '3px'; x.fillText('LOCAL', 96, top + 150); if ('letterSpacing' in x) x.letterSpacing = '0px';
+    x.fillStyle = '#1D2420'; x.font = `500 32px ${SANS}`; const lines = []; let cur = '';
+    for (const w of g.place.split(/\s+/)) { const tt = cur ? cur + ' ' + w : w; if (x.measureText(tt).width > W - 192 && cur) { lines.push(cur); cur = w; } else cur = tt; }
+    if (cur) lines.push(cur); lines.slice(0, 2).forEach((ln, i) => x.fillText(ln, 96, top + 196 + i * 42));
+  }
+  return new Promise((r) => c.toBlob(r, 'image/png'));
+}
+function inviteCard() {
+  return `<section class="card" id="inv"><h2>Convite pronto</h2><p class="soft small" style="margin:6px 0 0">Imagem no estilo do app, com título, data e local. Na hora, sem IA.</p><div id="invout"><div class="aiph"><span>Montando o convite…</span></div></div>
+    <div class="row" style="margin-top:12px"><a class="btn" id="invdl" download="convite-amigo-secreto.png" hidden>Baixar imagem</a><button class="btn alt" id="invsh" hidden>Compartilhar</button></div></section>`;
+}
+async function bindInvite(title, group) {
+  if (!$('#invout')) return;
+  const blob = await drawInvite(title, group); if (!blob) return;
+  const url = URL.createObjectURL(blob);
+  $('#invout').innerHTML = `<img class="aiimg" src="${url}" alt="Convite de ${esc(title)}">`;
+  const dl = $('#invdl'); dl.href = url; dl.hidden = false;
+  const file = new File([blob], 'convite-amigo-secreto.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { const sh = $('#invsh'); sh.hidden = false; sh.addEventListener('click', () => navigator.share({ files: [file], text: `🎁 Amigo secreto ${title}!` }).catch(() => {})); }
 }
 
 function bindAI(title) {
