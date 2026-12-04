@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amigo secreto</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F7F5F0,#14201A);--card:light-dark(#FFFFFF,#1C2B23);--ink:light-dark(#1D2420,#EEF1EC);--soft:light-dark(#4A524D,#B9C2BC);--line:light-dark(#DDD8CE,#2E4036);--green:light-dark(#1F4D3A,#7FC4A0);--red:light-dark(#C8372D,#F07A6E);--pale:light-dark(#FBEDEA,#3A2321)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,7vw,48px);color:var(--green)} h1 em{color:var(--red);font-weight:500}
+h2{font-size:26px} h3{font-size:21px}
+a{color:var(--green)}
+.wrap{max-width:680px;margin:0 auto;padding:24px max(5vw,16px) 64px}
+.lights{display:block;width:100%;height:56px}
+.card{background:var(--card);border-radius:20px;padding:22px;margin-top:20px}
+.soft{color:var(--soft)} .small{font-size:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-weight:600;min-height:52px;padding:0 22px;border-radius:14px;border:0;background:var(--red);color:#fff;cursor:pointer;text-decoration:none}
+.btn.alt{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn.full{width:100%}
+.btn:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.btn:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+label{display:block;font-weight:600;margin:14px 0 6px;font-size:15px}
+input,select,textarea{font:inherit;font-size:17px;width:100%;min-height:50px;padding:10px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(max-width:520px){.grid2{grid-template-columns:1fr}}
+.person{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.person .kid{grid-column:1/-1;display:flex;gap:8px;align-items:center}
+.x{background:none;border:0;color:var(--soft);font-size:24px;min-width:44px;min-height:44px;cursor:pointer}
+.chk{display:flex;gap:8px;align-items:center;font-weight:500;margin:0;min-height:44px;cursor:pointer}
+.chk input{width:22px;height:22px;min-height:0;accent-color:#1F4D3A}
+.msg{border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:10px;background:var(--bg)}
+.msg.done{opacity:.55}
+.list{list-style:none;padding:0;margin:8px 0 0}
+.list li{padding:6px 0}
+.wish{padding:14px 0;border-bottom:1px solid var(--line)}
+.wish:last-child{border:0}
+.wish ol{margin:6px 0 0;padding-left:22px}
+.note{background:var(--pale);border-radius:14px;padding:14px 16px;margin-top:16px}
+.who{font-family:Fraunces,Georgia,serif;font-style:italic;font-weight:500;font-size:clamp(46px,13vw,64px);color:var(--red);line-height:1.05;margin:8px 0;overflow-wrap:anywhere}
+.center{text-align:center}
+.bowwrap{position:relative;padding-top:40px}
+.bow{position:absolute;left:50%;top:-6px;transform:translateX(-50%)}
+.pop{animation:pop .5s ease-out}@keyframes pop{from{transform:scale(.8);opacity:0}to{transform:none;opacity:1}}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg class="lights" viewBox="0 0 720 56" preserveAspectRatio="none" aria-hidden="true"><path d="M0,6 Q90,40 180,6 Q270,40 360,6 Q450,40 540,6 Q630,40 720,6" fill="none" stroke="#3B3B3B" stroke-width="1.5"/><g id="bulbs"></g></svg>
+<main class="wrap" id="app"><p class="soft">Carregando…</p></main>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
