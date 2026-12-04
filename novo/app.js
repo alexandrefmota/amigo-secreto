@@ -180,8 +180,23 @@ function pageHome() {
     <a class="profile" href="?p=part"><span class="ic red">${ICON.gift}</span><span><b>Participante</b><small>Recebi um link de amigo secreto</small></span></a>
     <a class="profile" href="?p=org"><span class="ic green">${ICON.star}</span><span><b>Organizador</b><small>Quero criar e cuidar de um amigo secreto</small></span></a>
     <a class="profile" href="?p=dev"><span class="ic gold">${ICON.code}</span><span><b>Desenvolvedor</b><small>Visão geral de todo o sistema</small></span></a>
-  </div>${userBox()}`;
-  bindLogout();
+  </div>${installBox()}${userBox()}`;
+  bindLogout(); bindInstall();
+}
+
+// ---------- Instalar como app ----------
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; const b = $('#install'); if (b) b.hidden = false; });
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+function installBox() {
+  if (standalone()) return '';
+  if (isIOS()) return `<section class="card install"><b>Instalar no iPhone</b><p class="soft small" style="margin:4px 0 0">No Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”.</p></section>`;
+  return `<button class="btn alt full" id="install" style="margin-top:18px" ${deferredPrompt ? '' : 'hidden'}>Instalar como app</button>`;
+}
+function bindInstall() {
+  const b = $('#install'); if (!b) return;
+  b.addEventListener('click', async () => { if (!deferredPrompt) return toast('Use o menu do navegador → Instalar app'); deferredPrompt.prompt(); const r = await deferredPrompt.userChoice; deferredPrompt = null; b.hidden = true; if (r.outcome === 'accepted') toast('App instalado!'); });
 }
 
 const organizeCTA = () => `<a class="card cta" href="?p=org&como=1"><span class="ic green">${ICON.star}</span><span><b>Quer organizar um amigo secreto?</b><small>Crie o seu em 2 minutos, de graça →</small></span></a>`;
