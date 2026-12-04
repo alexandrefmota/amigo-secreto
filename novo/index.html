@@ -82,6 +82,9 @@ input,select,textarea{font:inherit;font-size:17px;width:100%;min-height:50px;pad
 .acc details{border-bottom:1px solid var(--line)}.acc summary{display:flex;justify-content:space-between;align-items:center;min-height:56px;cursor:pointer;font-weight:600;font-size:18px;list-style:none}.acc summary::-webkit-details-marker{display:none}.acc details[open] summary{color:var(--red)}.acc form{padding-bottom:16px}
 .hl{border:2px solid var(--red)}
 .fine{margin:14px 0 0;line-height:1.7}.link.inline{min-height:0;padding:0;font-size:inherit;text-decoration:underline}
+.aiimg{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:16px;margin-top:14px}
+.aiph{margin-top:14px;aspect-ratio:1;border-radius:16px;background:linear-gradient(110deg,var(--bg) 30%,var(--line) 50%,var(--bg) 70%);background-size:200% 100%;animation:shim 1.4s linear infinite;display:grid;place-items:center;color:var(--soft);font-weight:600}
+@keyframes shim{to{background-position:-200% 0}}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));z-index:30;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -91,7 +94,7 @@ input,select,textarea{font:inherit;font-size:17px;width:100%;min-height:50px;pad
 <svg class="lights" viewBox="0 0 720 56" preserveAspectRatio="none" aria-hidden="true"><path d="M0,6 Q90,40 180,6 Q270,40 360,6 Q450,40 540,6 Q630,40 720,6" fill="none" stroke="#3B3B3B" stroke-width="1.5"/><g id="bulbs"></g></svg>
 <main class="wrap" id="app"><p class="soft">Carregando…</p></main>
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 </body>
 </html>

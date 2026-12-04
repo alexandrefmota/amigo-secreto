@@ -318,11 +318,16 @@ async function pageOrgGroup(gid, aba) {
     return;
   }
   const groupMsg = `🎁 Amigo secreto ${o.title}! Quem quiser, coloque aqui os 3 presentes que quer ganhar e veja a lista de todo mundo: ${BASE}?g=${G}`;
-  app.innerHTML = head + `<div class="note"><b>Não toque nos links dos outros</b>, senão você descobre quem a pessoa tirou.</div>
+  const aiCard = `<section class="card" id="ai"><h2>Imagem com IA</h2><p class="soft small" style="margin:6px 0 0">Uma ilustração pro grupo do WhatsApp, criada a partir do título. Grátis.</p>
+    <label for="aiextra">Quer acrescentar algo? <span class="soft">(opcional)</span></label><input id="aiextra" maxlength="120" placeholder="Ex.: praia, churrasco, árvore de Natal, cachorro…">
+    <div id="aiout"></div><div class="row" style="margin-top:12px"><button class="btn" id="aigo">Gerar imagem</button></div></section>`;
+  const criado = Q.has('criado') ? `<div class="note" style="background:light-dark(#E3F1E8,#21402F)"><b>Sorteio feito!</b> Agora é só mandar cada link no privado. Que tal gerar uma imagem pro grupo? 👇</div>` : '';
+  app.innerHTML = head + criado + (Q.has('criado') ? aiCard : '') + `<div class="note"><b>Não toque nos links dos outros</b>, senão você descobre quem a pessoa tirou.</div>
   <section class="card"><h2>Mande no privado</h2><p class="soft small" style="margin:6px 0 0"><span id="cnt">${nSent}</span> de ${o.msgs.length} enviados</p><div id="pb">${bar(nSent, o.msgs.length)}</div>
   ${o.msgs.map((m, i) => `<div class="msg ${sent[i] ? 'done' : ''}"><b>Para: ${esc(m.to)}</b><p class="soft small" style="margin:4px 0 0">${esc(m.text)}</p>
     <div class="row" style="margin-top:10px"><button class="btn" data-copy="${i}">Copiar mensagem</button><a class="btn alt" data-open="${i}" href="${esc(m.url)}" target="_blank" rel="noopener">Abrir link</a><label class="chk"><input type="checkbox" data-sent="${i}" ${sent[i] ? 'checked' : ''}> Enviado</label></div></div>`).join('')}</section>
-  <section class="card"><h2>Mensagem pro grupo <span class="soft small" style="font-family:Inter">(opcional)</span></h2><p class="msg small">${esc(groupMsg)}</p><button class="btn alt" id="copyGroup">Copiar mensagem do grupo</button></section>`;
+  <section class="card"><h2>Mensagem pro grupo <span class="soft small" style="font-family:Inter">(opcional)</span></h2><p class="msg small">${esc(groupMsg)}</p><button class="btn alt" id="copyGroup">Copiar mensagem do grupo</button></section>${Q.has('criado') ? '' : aiCard}`;
+  bindAI(o.title);
   const setSent = async (i, val) => {
     sent[i] = val; const c = app.querySelector(`[data-sent="${i}"]`); if (c) { c.checked = val; c.closest('.msg').classList.toggle('done', val); }
     const n = Object.values(sent).filter(Boolean).length; $('#cnt').textContent = n; $('#pb').innerHTML = bar(n, o.msgs.length);
@@ -331,6 +336,22 @@ async function pageOrgGroup(gid, aba) {
   app.addEventListener('click', (e) => { const b = e.target.closest('[data-copy]'); if (b) { const m = o.msgs[b.dataset.copy]; copy(m.text + '\n' + m.url, 'Mensagem copiada!'); if (!sent[b.dataset.copy]) setSent(b.dataset.copy, true); } });
   $('#copyGroup').addEventListener('click', () => copy(groupMsg));
   app.addEventListener('change', (e) => { const c = e.target.closest('[data-sent]'); if (c) setSent(c.dataset.sent, c.checked); });
+}
+
+function bindAI(title) {
+  const go = $('#aigo'); if (!go) return;
+  go.addEventListener('click', () => {
+    const extra = $('#aiextra').value.trim();
+    const prompt = `Festive, warm, elegant illustration for a family secret santa gift exchange party called "${title}"${extra ? ', with ' + extra : ''}. Wrapped gifts with ribbons, string lights, cozy celebration mood, rich red and pine green palette, high quality, no text, no letters, no words`;
+    const seed = Math.floor(Math.random() * 1e9);
+    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1080&height=1080&nologo=true&seed=${seed}`;
+    go.disabled = true; go.textContent = 'Criando… (até 30 s)';
+    $('#aiout').innerHTML = `<div class="aiph"><span>Pintando sua imagem…</span></div>`;
+    const img = new Image(); img.alt = `Ilustração gerada para ${title}`; img.className = 'aiimg';
+    img.onload = () => { $('#aiout').innerHTML = ''; $('#aiout').append(img); $('#aiout').insertAdjacentHTML('beforeend', `<a class="btn alt" style="margin-top:10px" href="${url}" target="_blank" rel="noopener">Abrir pra salvar</a><p class="soft small" style="margin:6px 0 0">Abra e segure o dedo na imagem pra salvar no celular.</p>`); go.disabled = false; go.textContent = 'Gerar outra'; };
+    img.onerror = () => { $('#aiout').innerHTML = '<p class="soft small">O gerador está ocupado. Espere uns 15 segundos e tente de novo.</p>'; go.disabled = false; go.textContent = 'Tentar de novo'; };
+    img.src = url;
+  });
 }
 
 function pageCreate() {
@@ -391,7 +412,7 @@ function pageCreate() {
       batch.set(F.doc(db, 'groups', g), { title, date: $('#d').value, time: $('#h').value.trim(), place: $('#p').value.trim(), value: $('#v').value.trim(), names: ns, createdAt: F.serverTimestamp() });
       batch.set(F.doc(db, 'orgs', g), { ownerUid: user.uid, ownerEmail: myEmail(), title, msgs, sent: {}, createdAt: F.serverTimestamp() });
       batch.set(await indexRef(myEmail()), { email: myEmail(), gids: F.arrayUnion(g) }, { merge: true });
-      await batch.commit(); location.href = `?p=org&g=${g}`;
+      await batch.commit(); location.href = `?p=org&g=${g}&criado=1`;
     } catch (err) { console.error(err); toast('Não deu pra salvar, tenta de novo'); btn.disabled = false; btn.textContent = 'Sortear e gerar links'; }
   });
 }
