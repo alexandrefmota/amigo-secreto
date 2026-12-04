@@ -396,19 +396,36 @@ async function drawInvite(g) {
   x.fillStyle = '#8A5A3B'; x.fill(new Path2D('M50,30 C76,30 84,72 72,102 C65,120 35,120 28,102 C16,72 24,30 50,30Z'));
   x.strokeStyle = '#C49068'; x.lineWidth = 3; x.stroke(new Path2D('M30,52 Q40,62 50,52 Q60,62 70,52 M27,70 Q38,80 50,70 Q62,80 73,70 M29,88 Q39,98 50,88 Q61,98 71,88'));
   x.fillStyle = '#C8372D'; [[40, 28], [52, 23], [62, 30]].forEach(([a, b]) => { x.beginPath(); x.arc(a, b, 6, 0, Math.PI * 2); x.fill(); }); x.restore();
-  // rótulo
-  x.fillStyle = '#C8372D'; x.font = `600 26px ${SANS}`; if ('letterSpacing' in x) x.letterSpacing = '5px';
-  x.strokeStyle = '#C8372D'; x.lineWidth = 3; x.lineCap = 'round'; x.stroke(new Path2D('M110,160 v28 M96,174 h28 M100,164 l20,20 M120,164 l-20,20')); x.fillText([...(g.extras || '').split(/[,·;]+/).map((e) => e.trim()).filter(Boolean), 'Amigo secreto'].join(' · ').toUpperCase().slice(0, 60), 140, 184); if ('letterSpacing' in x) x.letterSpacing = '0px';
-  // título (última palavra em vermelho itálico)
-  const words = String(t).trim().split(/\s+/); const l2 = words.length > 1 ? words.pop() : ''; const l1 = words.join(' ');
-  const maxW = 700; let fs = 132;
-  const fit = () => { x.font = `600 ${fs}px ${SERIF}`; const w1 = x.measureText(l1).width; x.font = `italic 500 ${fs}px ${SERIF}`; const w2 = x.measureText(l2).width; return Math.max(w1, w2); };
-  while (fs > 56 && fit() > maxW) fs -= 4;
-  x.fillStyle = '#1F4D3A'; x.font = `600 ${fs}px ${SERIF}`; x.fillText(l1, 96, 210 + fs);
-  if (l2) { x.fillStyle = '#C8372D'; x.font = `italic 500 ${fs}px ${SERIF}`; x.fillText(l2, 96, 210 + fs * 2); }
-  let y = 210 + fs * (l2 ? 2 : 1) + 70;
+  // rótulo (encolhe e quebra em até 2 linhas pra não bater no laço)
+  const label = [...(g.extras || '').split(/[,;·]+/).map((e) => e.trim()).filter(Boolean), 'Amigo secreto'].join(' · ').toUpperCase();
+  const LBL_W = 660; let lfs = 26, lLines = [label];
+  const spacing = (px) => { if ('letterSpacing' in x) x.letterSpacing = px; };
+  const wrapText = (txt, maxW) => { const out = []; let cur = ''; for (const w of txt.split(/\s+/)) { const tt = cur ? cur + ' ' + w : w; if (x.measureText(tt).width > maxW && cur) { out.push(cur); cur = w; } else cur = tt; } if (cur) out.push(cur); return out; };
+  for (; lfs >= 18; lfs -= 1) { x.font = `600 ${lfs}px ${SANS}`; spacing(lfs >= 22 ? '5px' : '3px'); if (x.measureText(label).width <= LBL_W) { lLines = [label]; break; } lLines = wrapText(label, LBL_W); if (lLines.length <= 2 && lfs <= 22) break; }
+  x.fillStyle = '#C8372D'; x.strokeStyle = '#C8372D'; x.lineWidth = 3; x.lineCap = 'round';
+  x.stroke(new Path2D('M110,160 v28 M96,174 h28 M100,164 l20,20 M120,164 l-20,20'));
+  lLines.slice(0, 2).forEach((ln, i) => x.fillText(ln, 140, 184 + i * (lfs + 12)));
+  spacing('0px');
+  const titleTop = 184 + (Math.min(lLines.length, 2) - 1) * (lfs + 12) + 26;
+  // textos de baixo do título: valor + recado (até 2 linhas)
+  x.font = `italic 500 30px ${SERIF}`; const noteLines = g.note ? wrapText(g.note, 700).slice(0, 2) : [];
+  const belowH = 70 + noteLines.length * 40;
+  // título (última palavra em vermelho itálico): encolhe pela largura E pela altura disponível
+  const words = String(t).trim().split(/\s+/); let l2 = words.length > 1 ? words.pop() : ''; let l1 = words.join(' ');
+  const maxW = 700; const maxH = 730 - titleTop - belowH; let fs = 132, l1Lines = [l1];
+  for (; fs > 40; fs -= 3) {
+    x.font = `600 ${fs}px ${SERIF}`; l1Lines = l1 ? wrapText(l1, maxW) : [];
+    const wideWord = Math.max(...l1.split(/\s+/).map((w) => x.measureText(w).width), 0);
+    x.font = `italic 500 ${fs}px ${SERIF}`; const w2 = l2 ? x.measureText(l2).width : 0;
+    const n = l1Lines.length + (l2 ? 1 : 0);
+    if (wideWord <= maxW && w2 <= maxW && n <= 3 && n * fs * 1.04 <= maxH) break;
+  }
+  let ty = titleTop;
+  x.fillStyle = '#1F4D3A'; l1Lines.forEach((ln) => { ty += fs; x.font = `600 ${fs}px ${SERIF}`; x.fillText(ln, 96, ty); });
+  if (l2) { ty += fs; x.fillStyle = '#C8372D'; x.font = `italic 500 ${fs}px ${SERIF}`; x.fillText(l2, 96, ty); }
+  let y = ty + 64;
   x.fillStyle = '#4A524D'; x.font = `500 32px ${SANS}`; x.fillText(g.value ? `Troca de presentes de até R$ ${g.value}` : 'Troca de presentes', 96, y);
-  if (g.note) { x.font = `italic 500 30px ${SERIF}`; x.fillStyle = '#1F4D3A'; let ln = '', yy = y + 56, n = 0; for (const w of g.note.split(/\s+/)) { const tt = ln ? ln + ' ' + w : w; if (x.measureText(tt).width > 860 && ln) { x.fillText(ln, 96, yy); yy += 40; ln = w; if (++n >= 2) break; } else ln = tt; } if (n < 2 && ln) x.fillText(ln, 96, yy); }
+  x.font = `italic 500 30px ${SERIF}`; x.fillStyle = '#1F4D3A'; noteLines.forEach((ln, i) => x.fillText(ln, 96, y + 54 + i * 40));
   // informações
   const top = 760; x.fillStyle = '#D9D5CC'; x.fillRect(96, top, W - 192, 2);
   const cell = (label, val, cx, cy, color) => { x.fillStyle = '#6B716D'; x.font = `600 20px ${SANS}`; if ('letterSpacing' in x) x.letterSpacing = '3px'; x.fillText(label, cx, cy); if ('letterSpacing' in x) x.letterSpacing = '0px'; x.fillStyle = color || '#1D2420'; x.font = `600 40px ${SANS}`; x.fillText(val, cx, cy + 50); };
@@ -418,9 +435,7 @@ async function drawInvite(g) {
   if (!fmtD && !g.time) cell('QUANDO', 'Em breve', cx, top + 50, '#C8372D');
   if (g.place) {
     x.fillStyle = '#6B716D'; x.font = `600 20px ${SANS}`; if ('letterSpacing' in x) x.letterSpacing = '3px'; x.fillText('LOCAL', 96, top + 150); if ('letterSpacing' in x) x.letterSpacing = '0px';
-    x.fillStyle = '#1D2420'; x.font = `500 32px ${SANS}`; const lines = []; let cur = '';
-    for (const w of g.place.split(/\s+/)) { const tt = cur ? cur + ' ' + w : w; if (x.measureText(tt).width > W - 192 && cur) { lines.push(cur); cur = w; } else cur = tt; }
-    if (cur) lines.push(cur); lines.slice(0, 2).forEach((ln, i) => x.fillText(ln, 96, top + 196 + i * 42));
+    x.fillStyle = '#1D2420'; let pfs = 32, lines; for (; pfs >= 22; pfs -= 2) { x.font = `500 ${pfs}px ${SANS}`; lines = wrapText(g.place, W - 192); if (lines.length <= 2) break; } if (lines.length > 2) { lines = lines.slice(0, 2); lines[1] = lines[1].replace(/\s*\S*$/, '') + '…'; } lines.forEach((ln, i) => x.fillText(ln, 96, top + 192 + i * (pfs + 10)));
   }
   return new Promise((r) => c.toBlob(r, 'image/png'));
 }
