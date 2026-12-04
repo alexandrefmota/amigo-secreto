@@ -85,6 +85,13 @@ input,select,textarea{font:inherit;font-size:17px;width:100%;min-height:50px;pad
 .aiimg{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:16px;margin-top:14px}
 .aiph{margin-top:14px;aspect-ratio:1;border-radius:16px;background:linear-gradient(110deg,var(--bg) 30%,var(--line) 50%,var(--bg) 70%);background-size:200% 100%;animation:shim 1.4s linear infinite;display:grid;place-items:center;color:var(--soft);font-weight:600}
 @keyframes shim{to{background-position:-200% 0}}
+.item2{margin-top:12px;padding:0;overflow:hidden}
+.item2main{display:block;padding:18px 20px 12px;text-decoration:none;color:var(--ink)}.item2main b{display:block;font-family:Fraunces,Georgia,serif;font-size:22px}.item2main small{color:var(--soft);font-size:15px}
+.item2act{display:flex;border-top:1px solid var(--line)}
+.iconbtn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;background:none;border:0;font:inherit;font-weight:600;font-size:15px;color:var(--green);text-decoration:none;cursor:pointer}
+.iconbtn+.iconbtn{border-left:1px solid var(--line)}
+.danger{color:var(--red)!important}.btn.danger{border-color:var(--red)}
+.sure{background:var(--red)!important;color:#fff!important}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));z-index:30;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -94,7 +101,7 @@ input,select,textarea{font:inherit;font-size:17px;width:100%;min-height:50px;pad
 <svg class="lights" viewBox="0 0 720 56" preserveAspectRatio="none" aria-hidden="true"><path d="M0,6 Q90,40 180,6 Q270,40 360,6 Q450,40 540,6 Q630,40 720,6" fill="none" stroke="#3B3B3B" stroke-width="1.5"/><g id="bulbs"></g></svg>
 <main class="wrap" id="app"><p class="soft">Carregando…</p></main>
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="app.js?v=11"></script>
+<script type="module" src="app.js?v=12"></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 </body>
 </html>

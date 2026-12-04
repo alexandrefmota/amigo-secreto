@@ -220,6 +220,7 @@ function pagePartInfo() {
 async function pageReveal(gid, code, aba) {
   const res = decodeResult(code); const group = await getGroup(gid);
   if (!res || !group) return fail('Esse link não parece certo. Pede pro organizador mandar de novo.');
+  if (group.deleted) return fail('Esse amigo secreto foi encerrado pelo organizador.');
   const key = 'as-rev-' + code.slice(-12); const revealed = store.get(key, false);
   const g = encodeURIComponent(gid); const h = '#' + code;
   const tab = revealed ? (aba || 'quem') : 'quem';
@@ -250,7 +251,7 @@ async function pageReveal(gid, code, aba) {
 
 // Página pública do grupo (link geral; serve também pra quem recebeu o link antigo)
 async function pageGroup(gid, aba) {
-  const group = await getGroup(gid); if (!group) return fail('Não encontrei esse amigo secreto. Confere o link.');
+  const group = await getGroup(gid); if (!group || group.deleted) return fail(group ? 'Esse amigo secreto foi encerrado pelo organizador.' : 'Não encontrei esse amigo secreto. Confere o link.');
   const wishes = await getWishes(gid); const done = group.names.filter((n) => hasWish(wishes[n])).length;
   const g = encodeURIComponent(gid);
   const head = `<h1>${titleHTML(group.title)}</h1><p class="soft">${info(group)}${group.value ? ` · presente de até R$&nbsp;${esc(group.value)}` : ''}</p>
@@ -263,6 +264,41 @@ async function pageGroup(gid, aba) {
 }
 
 // ---------- Organizador ----------
+const TRASH = NI('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/><path d="M10 11v5M14 11v5"/>');
+async function deleteGroup(gid) {
+  const batch = F.writeBatch(db);
+  batch.update(F.doc(db, 'orgs', gid), { deleted: true, editor: myEmail() });
+  batch.update(F.doc(db, 'groups', gid), { deleted: true, editor: myEmail() });
+  await batch.commit();
+}
+async function pageEdit(gid) {
+  if (!user || (user.isAnonymous && !myEmail())) { app.innerHTML = homeNav('org') + `<h1>Entrar</h1>${loginCard()}`; bindLogin(location.search); return; }
+  let o = null; try { const s = await F.getDoc(F.doc(db, 'orgs', gid)); o = s.exists() ? s.data() : null; } catch {}
+  const g = await getGroup(gid); if (!o || !g || o.deleted) return fail('Não encontrei esse amigo secreto.');
+  const G = encodeURIComponent(gid);
+  app.innerHTML = orgNav('sorteios') + `${backLink(`?p=org&g=${G}`, o.title)}<h1>Editar <em>sorteio</em></h1>
+  <form id="ef"><section class="card"><h2>Informações da festa</h2>
+    <label for="t">Título</label><input id="t" required value="${esc(g.title)}">
+    <div class="grid2"><div><label for="d">Data</label><input id="d" type="date" value="${esc(g.date)}"></div><div><label for="h">Horário</label><input id="h" value="${esc(g.time)}"></div></div>
+    <label for="p">Local</label><input id="p" value="${esc(g.place)}">
+    <label for="v">Valor do presente (R$)</label><input id="v" inputmode="numeric" value="${esc(g.value)}">
+    <label for="x">O que mais vai ter?</label><input id="x" maxlength="60" value="${esc(g.extras || '')}" placeholder="Ex.: Jantar, Bingo">
+    <label for="nt">Recado</label><input id="nt" maxlength="90" value="${esc(g.note || '')}" placeholder="Ex.: Bora fechar o ano juntos!">
+    <p class="soft small" style="margin:14px 0 0">Os participantes e o sorteio não mudam, pra não estragar os links já enviados.</p>
+    <button class="btn full big" style="margin-top:16px">Salvar alterações</button></section></form>
+  <section class="card"><h2>Excluir sorteio</h2><p class="soft small" style="margin:6px 0 12px">Os links param de funcionar e o sorteio some da sua lista.</p><button class="btn alt danger" id="del">Excluir “${esc(g.title)}”</button></section>`;
+  $('#ef').addEventListener('submit', async (e) => {
+    e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Salvando…';
+    const title = $('#t').value.trim(); const ed = myEmail();
+    const upd = { title, date: $('#d').value, time: $('#h').value.trim(), place: $('#p').value.trim(), value: $('#v').value.trim(), extras: $('#x').value.trim(), note: $('#nt').value.trim(), editor: ed };
+    try { const batch = F.writeBatch(db); batch.update(F.doc(db, 'groups', gid), upd); if (title !== o.title) batch.update(F.doc(db, 'orgs', gid), { title, editor: ed }); await batch.commit(); toast('Salvo!'); location.href = `?p=org&g=${G}`; }
+    catch (err) { console.error(err); toast('Não deu pra salvar'); b.disabled = false; b.textContent = 'Salvar alterações'; }
+  });
+  $('#del').addEventListener('click', async (e) => {
+    const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Toque de novo pra confirmar'; b.classList.add('sure'); return; }
+    try { await deleteGroup(gid); toast('Excluído'); location.href = '?p=org'; } catch (err) { console.error(err); toast('Não deu pra excluir'); }
+  });
+}
 const howTo = () => `<section class="card"><h2>Como funciona</h2><ol class="steps">
     <li><b>Entre</b> com Google ou com um link no seu e-mail. Sem senha.</li>
     <li><b>Crie o amigo secreto:</b> nome do evento, data, valor e participantes. Crianças podem ter um responsável.</li>
@@ -281,21 +317,26 @@ async function pageOrgHome() {
   await Promise.all(gids.filter((g) => !seen[g]).map(async (g) => { try { const d = await F.getDoc(F.doc(db, 'orgs', g)); if (d.exists()) seen[g] = { id: g, ...d.data() }; } catch {} }));
   if (user.isAnonymous) Object.keys(seen).forEach((g) => { if (seen[g].ownerEmail !== myEmail()) delete seen[g]; });
   Object.keys(seen).filter((g) => !gids.includes(g)).forEach((g) => addToIndex(myEmail(), g).catch(() => {}));
-  const list = Object.values(seen);
+  const list = Object.values(seen).filter((o) => !o.deleted);
   list.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
   const legacy = store.get('as-mine', []).filter((x) => !list.some((o) => o.title === x.t));
   app.innerHTML = orgNav('sorteios') + `${backLink('./', 'Início')}<h1>Meus amigos <em>secretos</em></h1>${userBox()}
   <a class="btn full big" href="?p=org&novo=1" style="margin-top:18px">+ Criar amigo secreto</a>
-  ${list.length ? list.map((o) => `<a class="card item" href="?p=org&g=${encodeURIComponent(o.id)}"><span><b>${esc(o.title)}</b><small>${o.msgs.length} participantes · ${Object.values(o.sent || {}).filter(Boolean).length} links enviados</small></span><span aria-hidden="true">›</span></a>`).join('')
+  ${list.length ? list.map((o) => { const G = encodeURIComponent(o.id); return `<div class="card item2"><a class="item2main" href="?p=org&g=${G}"><b>${esc(o.title)}</b><small>${o.msgs.length} participantes · ${Object.values(o.sent || {}).filter(Boolean).length} links enviados</small></a>
+    <div class="item2act"><a class="iconbtn" href="?p=org&g=${G}&editar=1" aria-label="Editar ${esc(o.title)}">${NAV.edit}<span>Editar</span></a><button class="iconbtn danger" data-del="${esc(o.id)}" data-t="${esc(o.title)}" aria-label="Excluir ${esc(o.title)}">${TRASH}<span>Excluir</span></button></div></div>`; }).join('')
     : `<section class="card"><p class="soft" style="margin:0">Você ainda não tem nenhum amigo secreto. Toque em <b>Criar</b> pra começar.</p></section>`}
   ${legacy.length ? `<section class="card"><h2>Sorteios deste aparelho</h2><p class="soft small" style="margin:6px 0 0">Criados antes do login. Abra e toque em “Trazer pro meu perfil”.</p><ul class="list">${legacy.map((x) => `<li><a href="?admin=${encodeURIComponent(x.a)}">${esc(x.t)}</a></li>`).join('')}</ul></section>` : ''}
   ${list.length ? '' : howTo()}`;
   bindLogout();
+  app.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.querySelector('span').textContent = 'Confirmar?'; b.classList.add('sure'); toast(`Toque de novo pra excluir “${b.dataset.t}”`); setTimeout(() => { delete b.dataset.sure; b.classList.remove('sure'); b.querySelector('span').textContent = 'Excluir'; }, 4000); return; }
+    try { await deleteGroup(b.dataset.del); toast('Excluído'); b.closest('.item2').remove(); } catch (e) { console.error(e); toast('Não deu pra excluir'); }
+  }));
 }
 async function pageOrgGroup(gid, aba) {
   if (!user || (user.isAnonymous && !myEmail())) { app.innerHTML = `${backLink('./', 'Início')}<h1>Entrar</h1>${loginCard()}`; bindLogin(location.search); return; }
   let o = null; try { const s = await F.getDoc(F.doc(db, 'orgs', gid)); o = s.exists() ? s.data() : null; } catch {}
-  if (!o) return fail('Não encontrei esse amigo secreto.');
+  if (!o || o.deleted) return fail('Não encontrei esse amigo secreto.');
   const group = await getGroup(gid); const wishes = await getWishes(gid);
   const sent = o.sent || {}; const G = encodeURIComponent(gid);
   const done = group.names.filter((n) => hasWish(wishes[n])).length;
@@ -303,7 +344,7 @@ async function pageOrgGroup(gid, aba) {
   const tab = ['cadastro', 'lista'].includes(aba) ? aba : 'envio';
   const viaDev = isDev() && !ownsOrg(o);
   const head = `${backLink(viaDev ? '?p=dev' : '?p=org', viaDev ? 'Painel dev' : 'Meus amigos secretos')}
-  <h1>${titleHTML(o.title)}</h1><p class="soft">${info(group)}${group.value ? ` · até R$&nbsp;${esc(group.value)}` : ''}</p>
+  <h1>${titleHTML(group.title)}</h1><p class="soft">${info(group)}${group.value ? ` · até R$&nbsp;${esc(group.value)}` : ''} <a class="link inline" href="?p=org&g=${G}&editar=1">Editar</a></p>
   ${tabs([['back', viaDev ? 'Painel' : 'Sorteios', viaDev ? '?p=dev' : '?p=org', viaDev ? 'chart' : 'list'], ['envio', `Envio <small>${nSent}/${o.msgs.length}</small>`, `?p=org&g=${G}`, 'send'], ['cadastro', 'Cadastro', `?p=org&g=${G}&aba=cadastro`, 'edit'], ['lista', `Presentes <small>${done}</small>`, `?p=org&g=${G}&aba=lista`, 'gift']], tab)}`;
 
   if (tab === 'lista') {
@@ -318,16 +359,13 @@ async function pageOrgGroup(gid, aba) {
     return;
   }
   const groupMsg = `🎁 Amigo secreto ${o.title}! Quem quiser, coloque aqui os 3 presentes que quer ganhar e veja a lista de todo mundo: ${BASE}?g=${G}`;
-  const aiCard = `<section class="card" id="ai"><h2>Imagem com IA</h2><p class="soft small" style="margin:6px 0 0">Uma ilustração pro grupo do WhatsApp, criada a partir do título. Grátis.</p>
-    <label for="aiextra">Quer acrescentar algo? <span class="soft">(opcional)</span></label><input id="aiextra" maxlength="120" placeholder="Ex.: praia, churrasco, árvore de Natal, cachorro…">
-    <div id="aiout"></div><div class="row" style="margin-top:12px"><button class="btn" id="aigo">Gerar imagem</button></div></section>`;
-  const criado = Q.has('criado') ? `<div class="note" style="background:light-dark(#E3F1E8,#21402F)"><b>Sorteio feito!</b> Agora é só mandar cada link no privado. Que tal gerar uma imagem pro grupo? 👇</div>` : '';
-  app.innerHTML = head + criado + (Q.has('criado') ? inviteCard() + aiCard : '') + `<div class="note"><b>Não toque nos links dos outros</b>, senão você descobre quem a pessoa tirou.</div>
+  const criado = Q.has('criado') ? `<div class="note" style="background:light-dark(#E3F1E8,#21402F)"><b>Sorteio feito!</b> Agora é só mandar cada link no privado. Já tem um convite pronto pro grupo aqui embaixo 👇</div>` : '';
+  app.innerHTML = head + criado + (Q.has('criado') ? inviteCard() : '') + `<div class="note"><b>Não toque nos links dos outros</b>, senão você descobre quem a pessoa tirou.</div>
   <section class="card"><h2>Mande no privado</h2><p class="soft small" style="margin:6px 0 0"><span id="cnt">${nSent}</span> de ${o.msgs.length} enviados</p><div id="pb">${bar(nSent, o.msgs.length)}</div>
   ${o.msgs.map((m, i) => `<div class="msg ${sent[i] ? 'done' : ''}"><b>Para: ${esc(m.to)}</b><p class="soft small" style="margin:4px 0 0">${esc(m.text)}</p>
     <div class="row" style="margin-top:10px"><button class="btn" data-copy="${i}">Copiar mensagem</button><a class="btn alt" data-open="${i}" href="${esc(m.url)}" target="_blank" rel="noopener">Abrir link</a><label class="chk"><input type="checkbox" data-sent="${i}" ${sent[i] ? 'checked' : ''}> Enviado</label></div></div>`).join('')}</section>
-  <section class="card"><h2>Mensagem pro grupo <span class="soft small" style="font-family:Inter">(opcional)</span></h2><p class="msg small">${esc(groupMsg)}</p><button class="btn alt" id="copyGroup">Copiar mensagem do grupo</button></section>${Q.has('criado') ? '' : inviteCard() + aiCard}`;
-  bindAI(o.title); bindInvite(o.title, group);
+  <section class="card"><h2>Mensagem pro grupo <span class="soft small" style="font-family:Inter">(opcional)</span></h2><p class="msg small">${esc(groupMsg)}</p><button class="btn alt" id="copyGroup">Copiar mensagem do grupo</button></section>${Q.has('criado') ? '' : inviteCard()}`;
+  bindInvite(group);
   const setSent = async (i, val) => {
     sent[i] = val; const c = app.querySelector(`[data-sent="${i}"]`); if (c) { c.checked = val; c.closest('.msg').classList.toggle('done', val); }
     const n = Object.values(sent).filter(Boolean).length; $('#cnt').textContent = n; $('#pb').innerHTML = bar(n, o.msgs.length);
@@ -339,7 +377,8 @@ async function pageOrgGroup(gid, aba) {
 }
 
 // ---------- Convite automático (desenhado no próprio aparelho, sem IA) ----------
-async function drawInvite(t, g) {
+async function drawInvite(g) {
+  const t = g.title;
   try { await Promise.all([document.fonts.load('600 120px Fraunces'), document.fonts.load('italic 500 120px Fraunces'), document.fonts.load('600 30px Inter'), document.fonts.load('500 30px Inter')]); } catch {}
   const W = 1080, H = 1080, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   const SERIF = 'Fraunces, Georgia, serif', SANS = 'Inter, system-ui, sans-serif';
@@ -359,7 +398,7 @@ async function drawInvite(t, g) {
   x.fillStyle = '#C8372D'; [[40, 28], [52, 23], [62, 30]].forEach(([a, b]) => { x.beginPath(); x.arc(a, b, 6, 0, Math.PI * 2); x.fill(); }); x.restore();
   // rótulo
   x.fillStyle = '#C8372D'; x.font = `600 26px ${SANS}`; if ('letterSpacing' in x) x.letterSpacing = '5px';
-  x.strokeStyle = '#C8372D'; x.lineWidth = 3; x.lineCap = 'round'; x.stroke(new Path2D('M110,160 v28 M96,174 h28 M100,164 l20,20 M120,164 l-20,20')); x.fillText('AMIGO SECRETO', 140, 184); if ('letterSpacing' in x) x.letterSpacing = '0px';
+  x.strokeStyle = '#C8372D'; x.lineWidth = 3; x.lineCap = 'round'; x.stroke(new Path2D('M110,160 v28 M96,174 h28 M100,164 l20,20 M120,164 l-20,20')); x.fillText([...(g.extras || '').split(/[,·;]+/).map((e) => e.trim()).filter(Boolean), 'Amigo secreto'].join(' · ').toUpperCase().slice(0, 60), 140, 184); if ('letterSpacing' in x) x.letterSpacing = '0px';
   // título (última palavra em vermelho itálico)
   const words = String(t).trim().split(/\s+/); const l2 = words.length > 1 ? words.pop() : ''; const l1 = words.join(' ');
   const maxW = 700; let fs = 132;
@@ -369,6 +408,7 @@ async function drawInvite(t, g) {
   if (l2) { x.fillStyle = '#C8372D'; x.font = `italic 500 ${fs}px ${SERIF}`; x.fillText(l2, 96, 210 + fs * 2); }
   let y = 210 + fs * (l2 ? 2 : 1) + 70;
   x.fillStyle = '#4A524D'; x.font = `500 32px ${SANS}`; x.fillText(g.value ? `Troca de presentes de até R$ ${g.value}` : 'Troca de presentes', 96, y);
+  if (g.note) { x.font = `italic 500 30px ${SERIF}`; x.fillStyle = '#1F4D3A'; let ln = '', yy = y + 56, n = 0; for (const w of g.note.split(/\s+/)) { const tt = ln ? ln + ' ' + w : w; if (x.measureText(tt).width > 860 && ln) { x.fillText(ln, 96, yy); yy += 40; ln = w; if (++n >= 2) break; } else ln = tt; } if (n < 2 && ln) x.fillText(ln, 96, yy); }
   // informações
   const top = 760; x.fillStyle = '#D9D5CC'; x.fillRect(96, top, W - 192, 2);
   const cell = (label, val, cx, cy, color) => { x.fillStyle = '#6B716D'; x.font = `600 20px ${SANS}`; if ('letterSpacing' in x) x.letterSpacing = '3px'; x.fillText(label, cx, cy); if ('letterSpacing' in x) x.letterSpacing = '0px'; x.fillStyle = color || '#1D2420'; x.font = `600 40px ${SANS}`; x.fillText(val, cx, cy + 50); };
@@ -385,33 +425,17 @@ async function drawInvite(t, g) {
   return new Promise((r) => c.toBlob(r, 'image/png'));
 }
 function inviteCard() {
-  return `<section class="card" id="inv"><h2>Convite pronto</h2><p class="soft small" style="margin:6px 0 0">Imagem no estilo do app, com título, data e local. Na hora, sem IA.</p><div id="invout"><div class="aiph"><span>Montando o convite…</span></div></div>
+  return `<section class="card" id="inv"><h2>Convite pronto</h2><p class="soft small" style="margin:6px 0 0">Imagem com o título, data, horário, local, valor e o que vai ter na festa. Pra mudar algo, edite o sorteio.</p><div id="invout"><div class="aiph"><span>Montando o convite…</span></div></div>
     <div class="row" style="margin-top:12px"><a class="btn" id="invdl" download="convite-amigo-secreto.png" hidden>Baixar imagem</a><button class="btn alt" id="invsh" hidden>Compartilhar</button></div></section>`;
 }
-async function bindInvite(title, group) {
-  if (!$('#invout')) return;
-  const blob = await drawInvite(title, group); if (!blob) return;
+async function bindInvite(group) {
+  if (!$('#invout')) return; const title = group.title;
+  const blob = await drawInvite(group); if (!blob) return;
   const url = URL.createObjectURL(blob);
   $('#invout').innerHTML = `<img class="aiimg" src="${url}" alt="Convite de ${esc(title)}">`;
   const dl = $('#invdl'); dl.href = url; dl.hidden = false;
   const file = new File([blob], 'convite-amigo-secreto.png', { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { const sh = $('#invsh'); sh.hidden = false; sh.addEventListener('click', () => navigator.share({ files: [file], text: `🎁 Amigo secreto ${title}!` }).catch(() => {})); }
-}
-
-function bindAI(title) {
-  const go = $('#aigo'); if (!go) return;
-  go.addEventListener('click', () => {
-    const extra = $('#aiextra').value.trim();
-    const prompt = `Festive, warm, elegant illustration for a family secret santa gift exchange party called "${title}"${extra ? ', with ' + extra : ''}. Wrapped gifts with ribbons, string lights, cozy celebration mood, rich red and pine green palette, high quality, no text, no letters, no words`;
-    const seed = Math.floor(Math.random() * 1e9);
-    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1080&height=1080&nologo=true&seed=${seed}`;
-    go.disabled = true; go.textContent = 'Criando… (até 30 s)';
-    $('#aiout').innerHTML = `<div class="aiph"><span>Pintando sua imagem…</span></div>`;
-    const img = new Image(); img.alt = `Ilustração gerada para ${title}`; img.className = 'aiimg';
-    img.onload = () => { $('#aiout').innerHTML = ''; $('#aiout').append(img); $('#aiout').insertAdjacentHTML('beforeend', `<a class="btn alt" style="margin-top:10px" href="${url}" target="_blank" rel="noopener">Abrir pra salvar</a><p class="soft small" style="margin:6px 0 0">Abra e segure o dedo na imagem pra salvar no celular.</p>`); go.disabled = false; go.textContent = 'Gerar outra'; };
-    img.onerror = () => { $('#aiout').innerHTML = '<p class="soft small">O gerador está ocupado. Espere uns 15 segundos e tente de novo.</p>'; go.disabled = false; go.textContent = 'Tentar de novo'; };
-    img.src = url;
-  });
 }
 
 function pageCreate() {
@@ -423,7 +447,9 @@ function pageCreate() {
     <label for="t">Título</label><input id="t" required placeholder="Ex.: Natal da Família Silva">
     <div class="grid2"><div><label for="d">Data</label><input id="d" type="date"></div><div><label for="h">Horário</label><input id="h" placeholder="21h"></div></div>
     <label for="p">Local</label><input id="p" placeholder="Endereço ou nome do lugar">
-    <label for="v">Valor do presente (R$)</label><input id="v" inputmode="numeric" placeholder="50"></section>
+    <label for="v">Valor do presente (R$)</label><input id="v" inputmode="numeric" placeholder="50">
+    <label for="x">O que mais vai ter? <span class="soft">(opcional)</span></label><input id="x" maxlength="60" placeholder="Ex.: Jantar, Bingo">
+    <label for="nt">Recado <span class="soft">(opcional)</span></label><input id="nt" maxlength="90" placeholder="Ex.: Bora fechar o ano juntos!"></section>
   <section class="card"><h2><span class="num">2</span> Participantes <span class="soft small" id="pc" style="font-family:Inter"></span></h2><p class="soft small" style="margin:6px 0 0">Criança sem celular? Marque “Criança” e escolha quem recebe o link e compra o presente por ela.</p><div id="ppl"></div>
     <button type="button" class="btn alt" id="add" style="margin-top:12px">+ Adicionar pessoa</button></section>
   <section class="card"><h2><span class="num">3</span> Pares fixos <span class="soft small" style="font-family:Inter">(opcional)</span></h2><p class="soft small" style="margin:6px 0 0">Ex.: alguém que já comprou o presente e precisa continuar com a mesma pessoa.</p><div id="fx"></div>
@@ -469,7 +495,7 @@ function pageCreate() {
     });
     try {
       const batch = F.writeBatch(db);
-      batch.set(F.doc(db, 'groups', g), { title, date: $('#d').value, time: $('#h').value.trim(), place: $('#p').value.trim(), value: $('#v').value.trim(), names: ns, createdAt: F.serverTimestamp() });
+      batch.set(F.doc(db, 'groups', g), { title, date: $('#d').value, time: $('#h').value.trim(), place: $('#p').value.trim(), value: $('#v').value.trim(), extras: $('#x').value.trim(), note: $('#nt').value.trim(), names: ns, createdAt: F.serverTimestamp() });
       batch.set(F.doc(db, 'orgs', g), { ownerUid: user.uid, ownerEmail: myEmail(), title, msgs, sent: {}, createdAt: F.serverTimestamp() });
       batch.set(await indexRef(myEmail()), { email: myEmail(), gids: F.arrayUnion(g) }, { merge: true });
       await batch.commit(); location.href = `?p=org&g=${g}&criado=1`;
@@ -550,6 +576,7 @@ function pageImport() {
     if (next && user && !Q.toString()) { store.set('as-next', null); return location.replace(next); }
     const code = location.hash.slice(1); const p = Q.get('p'); const aba = Q.get('aba');
     if (Q.has('admin')) await pageLegacyAdmin(Q.get('admin'));
+    else if (Q.has('g') && p === 'org' && Q.has('editar')) await pageEdit(Q.get('g'));
     else if (Q.has('g') && p === 'org') await pageOrgGroup(Q.get('g'), aba);
     else if (Q.has('g') && code) await pageReveal(Q.get('g'), code, aba);
     else if (Q.has('g')) await pageGroup(Q.get('g'), aba);
