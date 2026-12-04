@@ -13,13 +13,36 @@ const toast = (t) => { const el = $('#toast'); el.textContent = t; el.classList.
 const copy = async (t, msg = 'Copiado!') => { try { await navigator.clipboard.writeText(t); toast(msg); } catch { toast('Não deu pra copiar'); } };
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 
-// Luzinhas
-{
-  const cols = ['#C8372D', '#2F6B4F', '#D9A13B']; let b = '';
-  for (let s = 0; s < 4; s++) [[45, 20], [90, 23], [135, 20]].forEach(([x, y], i) => { const X = s * 180 + x; b += `<rect x="${X - 2}" y="${y - 1}" width="4" height="5" fill="#3B3B3B"/><ellipse cx="${X}" cy="${y + 12}" rx="5" ry="8" fill="${cols[(s * 3 + i) % 3]}"/>`; });
-  $('#bulbs').innerHTML = b;
+// ---------- Enfeites da página conforme o tema ----------
+const UI = { natal: ['#1F4D3A', '#C8372D'], aniversario: ['#3D2A6B', '#E0457B'], reveillon: ['#1E2A5A', '#B8862A'], junina: ['#7A3B12', '#D9432B'], festa: ['#1E2A5A', '#E2674A'] };
+function setDecor(key) {
+  const svg = $('.lights'); const g = $('#bulbs'); let b = '';
+  const path = svg.querySelector('path'); path.style.display = 'none';
+  if (key === 'natal') {
+    path.style.display = ''; const cols = ['#C8372D', '#2F6B4F', '#D9A13B'];
+    for (let s = 0; s < 4; s++) [[45, 20], [90, 23], [135, 20]].forEach(([x, y], i) => { const X = s * 180 + x; b += `<rect x="${X - 2}" y="${y - 1}" width="4" height="5" fill="#3B3B3B"/><ellipse cx="${X}" cy="${y + 12}" rx="5" ry="8" fill="${cols[(s * 3 + i) % 3]}"/>`; });
+  } else if (key === 'aniversario' || key === 'junina') {
+    const cols = key === 'junina' ? ['#D9432B', '#2E8B57', '#F2B035', '#2F6FB0', '#E0457B'] : ['#E0457B', '#F2B035', '#4BB3C9', '#7A5AE0'];
+    b += '<path d="M0,4 Q360,40 720,4" fill="none" stroke="#999" stroke-width="1"/>';
+    for (let i = 0; i < 18; i++) { const X = 6 + i * 40, t = X / 720, Y = 4 * (1 - t) * (1 - t) + 2 * 40 * t * (1 - t) + 4 * t * t; b += `<path d="M${X},${Y} l30,1 l-15,26z" fill="${cols[i % cols.length]}"/>`; }
+  } else {
+    const cols = key === 'reveillon' ? ['#E2B44F', '#C9962E', '#F5D98A'] : ['#E2674A', '#2BA59A', '#F2B035', '#6C5CE7'];
+    let seed = 3; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 40; i++) { const X = r() * 720, Y = 4 + r() * 44; b += key === 'reveillon' ? `<circle cx="${X}" cy="${Y}" r="${1 + r() * 2}" fill="${cols[i % 3]}"/>` : `<rect x="${X}" y="${Y}" width="9" height="4" rx="1" fill="${cols[i % 4]}" transform="rotate(${r() * 180} ${X} ${Y})"/>`; }
+  }
+  g.innerHTML = b;
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches; const [c1, c2] = UI[key] || UI.festa;
+  if (!dark) { document.documentElement.style.setProperty('--green', c1); document.documentElement.style.setProperty('--red', c2); }
+  const m = document.querySelector('meta[name=theme-color]'); if (m && !dark) m.content = c1;
 }
+setDecor('festa');
 
+const EMBLEM = {
+  aniversario: '<svg class="bow" width="90" height="90" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 74c0 14-8 22-4 34" stroke="#7A6F86" stroke-width="2" fill="none"/><ellipse cx="60" cy="44" rx="28" ry="34" fill="#E0457B"/><path d="M55 80h10l-5-6z" fill="#E0457B"/><ellipse cx="50" cy="32" rx="6" ry="10" fill="#fff" opacity=".35"/></svg>',
+  reveillon: '<svg class="bow" width="90" height="90" viewBox="0 0 120 120" aria-hidden="true"><g stroke="#C9962E" stroke-width="4" stroke-linecap="round"><path d="M60 22v20M60 78v20M22 60h20M78 60h20M33 33l14 14M73 73l14 14M87 33L73 47M47 73L33 87"/></g><circle cx="60" cy="60" r="7" fill="#E2B44F"/></svg>',
+  junina: '<svg class="bow" width="90" height="90" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 10l30 40-30 54-30-54z" fill="#D9432B"/><path d="M60 10l14 40-14 54-14-54z" fill="#F2B035"/><rect x="30" y="47" width="60" height="6" fill="#2E8B57"/></svg>',
+  festa: '<svg class="bow" width="90" height="90" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 14l9 27 28-2-22 17 10 27-25-16-25 16 10-27-22-17 28 2z" fill="#F2B035"/><circle cx="60" cy="58" r="12" fill="#E2674A"/></svg>',
+};
 const BOW = '<svg class="bow" width="90" height="90" viewBox="0 0 120 120" aria-hidden="true"><path d="M56,56 L38,106 L48,100 L54,112 L64,60Z" fill="#A82E25"/><path d="M64,56 L82,106 L72,100 L66,112 L56,60Z" fill="#A82E25"/><path d="M60,50 C30,18 6,28 12,52 C18,74 46,66 60,50Z" fill="#C8372D"/><path d="M60,50 C90,18 114,28 108,52 C102,74 74,66 60,50Z" fill="#C8372D"/><rect x="51" y="41" width="18" height="20" rx="6" fill="#9E2A22"/></svg>';
 const ICON = {
   gift: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="9" width="18" height="12" rx="2"/><path d="M3 13h18M12 9v12"/><path d="M12 9c-1.5-3-5-3.5-5-1.2C7 9 9.5 9 12 9zM12 9c1.5-3 5-3.5 5-1.2C17 9 14.5 9 12 9z"/></svg>',
@@ -129,6 +152,18 @@ async function saveWish(gid, name, prefix) {
   toast('Presentes salvos!'); return true;
 }
 
+// ---------- Como chegar ----------
+const PIN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-6.5 7-12a7 7 0 10-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+const mapsUrl = (g) => g.mapLink || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(g.place)}`;
+function directions(g) {
+  if (!g.place && !g.mapLink) return '';
+  const q = encodeURIComponent(g.place || '');
+  return `<div class="dirs"><span class="soft small">${PIN} Como chegar</span><div class="row">
+    <a class="btn alt sm" href="${esc(mapsUrl(g))}" target="_blank" rel="noopener">Google Maps</a>
+    ${g.place ? `<a class="btn alt sm" href="https://waze.com/ul?q=${q}&navigate=yes" target="_blank" rel="noopener">Waze</a>
+    <a class="btn alt sm" href="https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff%5Bformatted_address%5D=${q}" target="_blank" rel="noopener">Uber</a>` : ''}</div></div>`;
+}
+
 // ---------- Login ----------
 const GLOGO = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function loginCard(intro) {
@@ -221,6 +256,7 @@ async function pageReveal(gid, code, aba) {
   const res = decodeResult(code); const group = await getGroup(gid);
   if (!res || !group) return fail('Esse link não parece certo. Pede pro organizador mandar de novo.');
   if (group.deleted) return fail('Esse amigo secreto foi encerrado pelo organizador.');
+  const TK = themeOf(group); setDecor(TK);
   const key = 'as-rev-' + code.slice(-12); const revealed = store.get(key, false);
   const g = encodeURIComponent(gid); const h = '#' + code;
   const tab = revealed ? (aba || 'quem') : 'quem';
@@ -240,10 +276,10 @@ async function pageReveal(gid, code, aba) {
       <section class="card"><h2>Todo mundo</h2><p class="soft small" style="margin:6px 0 0">${done} de ${group.names.length} já colocaram</p>${bar(done, group.names.length)}${wishList(group, wishes)}</section>${organizeCTA()}`;
     return;
   }
-  app.innerHTML = head + `<div class="card center bowwrap" style="margin-top:44px">${BOW}
+  app.innerHTML = head + `<div class="card center bowwrap" style="margin-top:44px">${TK === 'natal' ? BOW : EMBLEM[TK]}
     <div id="closed" ${revealed ? 'hidden' : ''}><p class="soft">Seu amigo secreto está aqui dentro. Confere se ninguém está olhando!</p><button class="btn full big" id="open">Toque para revelar</button></div>
     <div id="opened" ${revealed ? '' : 'hidden'}><p class="soft" style="margin:6px 0 0">${res.kid ? esc(res.g) + ' tirou:' : 'Você tirou:'}</p><p class="who" id="who">${esc(res.r)}</p>
-    <p class="soft">${info(group)}${group.value ? `<br>Presente de até R$&nbsp;${esc(group.value)}` : ''}</p>
+    <p class="soft">${info(group)}${group.value ? `<br>Presente de até R$&nbsp;${esc(group.value)}` : ''}</p>${directions(group)}
     <div class="grid2" style="margin-top:16px"><a class="btn" href="?g=${g}&aba=meus${h}">Cadastrar presentes</a><a class="btn alt" href="?g=${g}&aba=lista${h}">Ver lista</a></div></div></div>
     ${revealed ? organizeCTA() : ''}`;
   $('#open')?.addEventListener('click', () => { store.set(key, true); pageReveal(gid, code, 'quem').then(() => $('#who')?.classList.add('pop')); });
@@ -252,9 +288,10 @@ async function pageReveal(gid, code, aba) {
 // Página pública do grupo (link geral; serve também pra quem recebeu o link antigo)
 async function pageGroup(gid, aba) {
   const group = await getGroup(gid); if (!group || group.deleted) return fail(group ? 'Esse amigo secreto foi encerrado pelo organizador.' : 'Não encontrei esse amigo secreto. Confere o link.');
+  setDecor(themeOf(group));
   const wishes = await getWishes(gid); const done = group.names.filter((n) => hasWish(wishes[n])).length;
   const g = encodeURIComponent(gid);
-  const head = `<h1>${titleHTML(group.title)}</h1><p class="soft">${info(group)}${group.value ? ` · presente de até R$&nbsp;${esc(group.value)}` : ''}</p>
+  const head = `<h1>${titleHTML(group.title)}</h1><p class="soft">${info(group)}${group.value ? ` · presente de até R$&nbsp;${esc(group.value)}` : ''}</p>${directions(group)}
   ${tabs([['meus', 'Cadastrar', `?g=${g}`, 'edit'], ['lista', `Lista (${done})`, `?g=${g}&aba=lista`, 'gift']], aba === 'lista' ? 'lista' : 'meus')}`;
   if (aba === 'lista') { app.innerHTML = head + `<section class="card"><p class="soft small" style="margin:0">${done} de ${group.names.length} já colocaram</p>${bar(done, group.names.length)}${wishList(group, wishes)}</section>${organizeCTA()}`; return; }
   app.innerHTML = head + `<section class="card"><h2>Seus 3 presentes</h2><form id="wf"><label for="wn">Seu nome</label><select id="wn" required><option value="">Escolha…</option>${group.names.map((n) => `<option>${esc(n)}</option>`).join('')}</select>
@@ -279,18 +316,21 @@ async function pageEdit(gid) {
   app.innerHTML = orgNav('sorteios') + `${backLink(`?p=org&g=${G}`, o.title)}<h1>Editar <em>sorteio</em></h1>
   <form id="ef"><section class="card"><h2>Informações da festa</h2>
     <label for="t">Título</label><input id="t" required value="${esc(g.title)}">
+    ${themePicker(themeOf(g))}
     <div class="grid2"><div><label for="d">Data</label><input id="d" type="date" value="${esc(g.date)}"></div><div><label for="h">Horário</label><input id="h" value="${esc(g.time)}"></div></div>
     <label for="p">Local</label><input id="p" value="${esc(g.place)}">
+    <label for="ml">Link da localização <span class="soft">(opcional)</span></label><input id="ml" type="url" inputmode="url" value="${esc(g.mapLink || '')}" placeholder="Cole o link do Google Maps">
     <label for="v">Valor do presente (R$)</label><input id="v" inputmode="numeric" value="${esc(g.value)}">
     <label for="x">O que mais vai ter?</label><input id="x" maxlength="60" value="${esc(g.extras || '')}" placeholder="Ex.: Jantar, Bingo">
     <label for="nt">Recado</label><input id="nt" maxlength="90" value="${esc(g.note || '')}" placeholder="Ex.: Bora fechar o ano juntos!">
     <p class="soft small" style="margin:14px 0 0">Os participantes e o sorteio não mudam, pra não estragar os links já enviados.</p>
     <button class="btn full big" style="margin-top:16px">Salvar alterações</button></section></form>
   <section class="card"><h2>Excluir sorteio</h2><p class="soft small" style="margin:6px 0 12px">Os links param de funcionar e o sorteio some da sua lista.</p><button class="btn alt danger" id="del">Excluir “${esc(g.title)}”</button></section>`;
+  setDecor(themeOf(g)); bindThemePicker(false);
   $('#ef').addEventListener('submit', async (e) => {
     e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Salvando…';
     const title = $('#t').value.trim(); const ed = myEmail();
-    const upd = { title, date: $('#d').value, time: $('#h').value.trim(), place: $('#p').value.trim(), value: $('#v').value.trim(), extras: $('#x').value.trim(), note: $('#nt').value.trim(), editor: ed };
+    const upd = { title, date: $('#d').value, time: $('#h').value.trim(), place: $('#p').value.trim(), value: $('#v').value.trim(), extras: $('#x').value.trim(), note: $('#nt').value.trim(), theme: pickedTheme(), mapLink: cleanLink($('#ml').value), editor: ed };
     try { const batch = F.writeBatch(db); batch.update(F.doc(db, 'groups', gid), upd); if (title !== o.title) batch.update(F.doc(db, 'orgs', gid), { title, editor: ed }); await batch.commit(); toast('Salvo!'); location.href = `?p=org&g=${G}`; }
     catch (err) { console.error(err); toast('Não deu pra salvar'); b.disabled = false; b.textContent = 'Salvar alterações'; }
   });
@@ -337,7 +377,7 @@ async function pageOrgGroup(gid, aba) {
   if (!user || (user.isAnonymous && !myEmail())) { app.innerHTML = `${backLink('./', 'Início')}<h1>Entrar</h1>${loginCard()}`; bindLogin(location.search); return; }
   let o = null; try { const s = await F.getDoc(F.doc(db, 'orgs', gid)); o = s.exists() ? s.data() : null; } catch {}
   if (!o || o.deleted) return fail('Não encontrei esse amigo secreto.');
-  const group = await getGroup(gid); const wishes = await getWishes(gid);
+  const group = await getGroup(gid); const wishes = await getWishes(gid); setDecor(themeOf(group));
   const sent = o.sent || {}; const G = encodeURIComponent(gid);
   const done = group.names.filter((n) => hasWish(wishes[n])).length;
   const nSent = Object.values(sent).filter(Boolean).length;
@@ -358,7 +398,7 @@ async function pageOrgGroup(gid, aba) {
     app.querySelectorAll('form[data-n]').forEach((f) => f.addEventListener('submit', async (e) => { e.preventDefault(); try { if (await saveWish(gid, f.dataset.n, 'c' + f.dataset.i + '_')) pageOrgGroup(gid, 'cadastro'); } catch { toast('Não deu pra salvar'); } }));
     return;
   }
-  const groupMsg = `🎁 Amigo secreto ${o.title}! Quem quiser, coloque aqui os 3 presentes que quer ganhar e veja a lista de todo mundo: ${BASE}?g=${G}`;
+  const groupMsg = `🎁 Amigo secreto ${group.title}! Quem quiser, coloque aqui os 3 presentes que quer ganhar e veja a lista de todo mundo: ${BASE}?g=${G}${group.place || group.mapLink ? `\n📍 Como chegar: ${mapsUrl(group)}` : ''}`;
   const criado = Q.has('criado') ? `<div class="note" style="background:light-dark(#E3F1E8,#21402F)"><b>Sorteio feito!</b> Agora é só mandar cada link no privado. Já tem um convite pronto pro grupo aqui embaixo 👇</div>` : '';
   app.innerHTML = head + criado + (Q.has('criado') ? inviteCard() : '') + `<div class="note"><b>Não toque nos links dos outros</b>, senão você descobre quem a pessoa tirou.</div>
   <section class="card"><h2>Mande no privado</h2><p class="soft small" style="margin:6px 0 0"><span id="cnt">${nSent}</span> de ${o.msgs.length} enviados</p><div id="pb">${bar(nSent, o.msgs.length)}</div>
@@ -377,68 +417,114 @@ async function pageOrgGroup(gid, aba) {
 }
 
 // ---------- Convite automático (desenhado no próprio aparelho, sem IA) ----------
+// Temas do convite: cores e enfeites
+const THEMES = {
+  natal: { name: 'Natal', bg: '#F7F5F0', t1: '#1F4D3A', t2: '#C8372D', soft: '#4A524D', lbl: '#6B716D', ink: '#1D2420', line: '#D9D5CC', top: 'lights', side: 'xmas' },
+  aniversario: { name: 'Aniversário', bg: '#FFF6EE', t1: '#3D2A6B', t2: '#E0457B', soft: '#5B5068', lbl: '#7A6F86', ink: '#2A2235', line: '#EADCE6', top: 'bunting', colors: ['#E0457B', '#F2B035', '#4BB3C9', '#7A5AE0'], side: 'balloons' },
+  reveillon: { name: 'Réveillon', bg: '#121C33', t1: '#F5E9C8', t2: '#E2B44F', soft: '#C9CFDD', lbl: '#9AA3B8', ink: '#FFFFFF', line: '#2C3A5A', top: 'stars', side: 'fireworks' },
+  junina: { name: 'Festa junina', bg: '#FFF4E0', t1: '#7A3B12', t2: '#D9432B', soft: '#6B5040', lbl: '#8C705C', ink: '#3A2416', line: '#EBD9BE', top: 'bunting', colors: ['#D9432B', '#2E8B57', '#F2B035', '#2F6FB0', '#E0457B'], side: 'balao' },
+  festa: { name: 'Festa', bg: '#F3F1FA', t1: '#1E2A5A', t2: '#E2674A', soft: '#4F5470', lbl: '#737891', ink: '#1B2040', line: '#DDDAEC', top: 'confetti', colors: ['#E2674A', '#2BA59A', '#F2B035', '#6C5CE7'], side: 'burst' },
+};
+const guessTheme = (t) => { t = String(t || '').toLowerCase(); if (/natal|christmas|noel/.test(t)) return 'natal'; if (/anivers|bday|parab/.test(t)) return 'aniversario'; if (/r[eé]veillon|ano novo|virada/.test(t)) return 'reveillon'; if (/junin|arrai|s[aã]o jo[aã]o/.test(t)) return 'junina'; return 'festa'; };
+const themeOf = (g) => THEMES[g.theme] ? g.theme : guessTheme(g.title);
+
 async function drawInvite(g) {
-  const t = g.title;
+  const t = g.title; const T = THEMES[themeOf(g)];
   try { await Promise.all([document.fonts.load('600 120px Fraunces'), document.fonts.load('italic 500 120px Fraunces'), document.fonts.load('600 30px Inter'), document.fonts.load('500 30px Inter')]); } catch {}
   const W = 1080, H = 1080, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   const SERIF = 'Fraunces, Georgia, serif', SANS = 'Inter, system-ui, sans-serif';
-  x.fillStyle = '#F7F5F0'; x.fillRect(0, 0, W, H);
-  // pisca-pisca
-  x.strokeStyle = '#3B3B3B'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(0, 10);
-  for (let s = 0; s < 4; s++) x.quadraticCurveTo(s * 270 + 135, 64, s * 270 + 270, 10); x.stroke();
-  const cols = ['#C8372D', '#2F6B4F', '#D9A13B'];
-  for (let s = 0; s < 4; s++) [[67, 30], [135, 37], [202, 30]].forEach(([bx, by], i) => { const X = s * 270 + bx; x.fillStyle = '#3B3B3B'; x.fillRect(X - 4, by - 2, 8, 9); x.fillStyle = cols[(s * 3 + i) % 3]; x.beginPath(); x.ellipse(X, by + 20, 10, 15, 0, 0, Math.PI * 2); x.fill(); });
-  // laço
+  const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  x.fillStyle = T.bg; x.fillRect(0, 0, W, H);
+  // ---- enfeite do topo
+  if (T.top === 'lights') {
+    x.strokeStyle = '#3B3B3B'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(0, 10);
+    for (let s = 0; s < 4; s++) x.quadraticCurveTo(s * 270 + 135, 64, s * 270 + 270, 10); x.stroke();
+    const cols = ['#C8372D', '#2F6B4F', '#D9A13B'];
+    for (let s = 0; s < 4; s++) [[67, 30], [135, 37], [202, 30]].forEach(([bx, by], i) => { const X = s * 270 + bx; x.fillStyle = '#3B3B3B'; x.fillRect(X - 4, by - 2, 8, 9); x.fillStyle = cols[(s * 3 + i) % 3]; x.beginPath(); x.ellipse(X, by + 20, 10, 15, 0, 0, Math.PI * 2); x.fill(); });
+  } else if (T.top === 'bunting') {
+    x.strokeStyle = T.ink; x.globalAlpha = .5; x.lineWidth = 2; x.beginPath(); x.moveTo(0, 14); x.quadraticCurveTo(540, 70, 1080, 14); x.stroke(); x.globalAlpha = 1;
+    for (let i = 0; i < 16; i++) { const X = 20 + i * 66, tt = X / 1080, Y = 14 * (1 - tt) * (1 - tt) + 2 * 70 * tt * (1 - tt) + 14 * tt * tt; x.fillStyle = T.colors[i % T.colors.length]; x.beginPath(); x.moveTo(X, Y); x.lineTo(X + 52, Y + 2); x.lineTo(X + 26, Y + 52); x.closePath(); x.fill(); }
+  } else if (T.top === 'stars') {
+    for (let i = 0; i < 60; i++) { x.fillStyle = `rgba(245,233,200,${0.25 + rnd() * .6})`; x.beginPath(); x.arc(rnd() * W, rnd() * 130, 1 + rnd() * 2.2, 0, Math.PI * 2); x.fill(); }
+  } else if (T.top === 'confetti') {
+    for (let i = 0; i < 70; i++) { x.save(); x.translate(rnd() * W, rnd() * 120); x.rotate(rnd() * 3); x.fillStyle = T.colors[i % T.colors.length]; x.fillRect(-7, -3, 14, 6); x.restore(); }
+  }
+  // ---- enfeite do lado direito
   const P = (d, color, ox, oy, sc) => { x.save(); x.translate(ox, oy); x.scale(sc, sc); x.fillStyle = color; x.fill(new Path2D(d)); x.restore(); };
-  [['M56,56 L38,106 L48,100 L54,112 L64,60Z', '#A82E25'], ['M64,56 L82,106 L72,100 L66,112 L56,60Z', '#A82E25'], ['M60,50 C30,18 6,28 12,52 C18,74 46,66 60,50Z', '#C8372D'], ['M60,50 C90,18 114,28 108,52 C102,74 74,66 60,50Z', '#C8372D'], ['M57,41 h6 a6,6 0 0 1 6,6 v8 a6,6 0 0 1 -6,6 h-6 a6,6 0 0 1 -6,-6 v-8 a6,6 0 0 1 6,-6Z', '#9E2A22']].forEach(([d, col]) => P(d, col, 820, 120, 1.25));
-  // pinha
-  x.save(); x.translate(845, 330); x.scale(1.05, 1.05); x.strokeStyle = '#2F6B4F'; x.lineWidth = 4; x.lineCap = 'round'; x.stroke(new Path2D('M50,34 L22,12 M50,34 L38,4 M50,34 L62,4 M50,34 L78,12 M50,34 L12,28 M50,34 L88,28'));
-  x.fillStyle = '#8A5A3B'; x.fill(new Path2D('M50,30 C76,30 84,72 72,102 C65,120 35,120 28,102 C16,72 24,30 50,30Z'));
-  x.strokeStyle = '#C49068'; x.lineWidth = 3; x.stroke(new Path2D('M30,52 Q40,62 50,52 Q60,62 70,52 M27,70 Q38,80 50,70 Q62,80 73,70 M29,88 Q39,98 50,88 Q61,98 71,88'));
-  x.fillStyle = '#C8372D'; [[40, 28], [52, 23], [62, 30]].forEach(([a, b]) => { x.beginPath(); x.arc(a, b, 6, 0, Math.PI * 2); x.fill(); }); x.restore();
-  // rótulo (encolhe e quebra em até 2 linhas pra não bater no laço)
+  if (T.side === 'xmas') {
+    [['M56,56 L38,106 L48,100 L54,112 L64,60Z', '#A82E25'], ['M64,56 L82,106 L72,100 L66,112 L56,60Z', '#A82E25'], ['M60,50 C30,18 6,28 12,52 C18,74 46,66 60,50Z', '#C8372D'], ['M60,50 C90,18 114,28 108,52 C102,74 74,66 60,50Z', '#C8372D'], ['M57,41 h6 a6,6 0 0 1 6,6 v8 a6,6 0 0 1 -6,6 h-6 a6,6 0 0 1 -6,-6 v-8 a6,6 0 0 1 6,-6Z', '#9E2A22']].forEach(([d, col]) => P(d, col, 820, 120, 1.25));
+    x.save(); x.translate(845, 330); x.scale(1.05, 1.05); x.strokeStyle = '#2F6B4F'; x.lineWidth = 4; x.lineCap = 'round'; x.stroke(new Path2D('M50,34 L22,12 M50,34 L38,4 M50,34 L62,4 M50,34 L78,12 M50,34 L12,28 M50,34 L88,28'));
+    x.fillStyle = '#8A5A3B'; x.fill(new Path2D('M50,30 C76,30 84,72 72,102 C65,120 35,120 28,102 C16,72 24,30 50,30Z'));
+    x.strokeStyle = '#C49068'; x.lineWidth = 3; x.stroke(new Path2D('M30,52 Q40,62 50,52 Q60,62 70,52 M27,70 Q38,80 50,70 Q62,80 73,70 M29,88 Q39,98 50,88 Q61,98 71,88'));
+    x.fillStyle = '#C8372D'; [[40, 28], [52, 23], [62, 30]].forEach(([a, b]) => { x.beginPath(); x.arc(a, b, 6, 0, Math.PI * 2); x.fill(); }); x.restore();
+  } else if (T.side === 'balloons') {
+    [[880, 230, T.colors[0]], [960, 300, T.colors[2]], [860, 360, T.colors[1]]].forEach(([bx, by, col]) => {
+      x.strokeStyle = T.lbl; x.lineWidth = 2; x.beginPath(); x.moveTo(bx, by + 62); x.bezierCurveTo(bx - 20, by + 120, bx + 20, by + 160, bx - 10, by + 220); x.stroke();
+      x.fillStyle = col; x.beginPath(); x.ellipse(bx, by, 48, 60, 0, 0, Math.PI * 2); x.fill(); x.beginPath(); x.moveTo(bx - 8, by + 66); x.lineTo(bx + 8, by + 66); x.lineTo(bx, by + 56); x.fill();
+      x.fillStyle = 'rgba(255,255,255,.35)'; x.beginPath(); x.ellipse(bx - 16, by - 22, 10, 18, -.5, 0, Math.PI * 2); x.fill();
+    });
+  } else if (T.side === 'fireworks') {
+    [[900, 220, 90, '#E2B44F'], [990, 380, 60, '#F5E9C8'], [830, 420, 50, '#E2674A']].forEach(([fx, fy, r, col]) => { x.strokeStyle = col; x.lineWidth = 3; x.lineCap = 'round'; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; x.beginPath(); x.moveTo(fx + Math.cos(a) * r * .35, fy + Math.sin(a) * r * .35); x.lineTo(fx + Math.cos(a) * r, fy + Math.sin(a) * r); x.stroke(); } x.fillStyle = col; x.beginPath(); x.arc(fx, fy, 5, 0, Math.PI * 2); x.fill(); });
+  } else if (T.side === 'balao') {
+    x.save(); x.translate(880, 180);
+    const cols = T.colors;
+    x.fillStyle = cols[0]; x.beginPath(); x.moveTo(0, 0); x.lineTo(70, 90); x.lineTo(0, 230); x.lineTo(-70, 90); x.closePath(); x.fill();
+    x.fillStyle = cols[2]; x.beginPath(); x.moveTo(0, 0); x.lineTo(35, 90); x.lineTo(0, 230); x.lineTo(-35, 90); x.closePath(); x.fill();
+    x.fillStyle = cols[1]; x.fillRect(-70, 84, 140, 12);
+    x.strokeStyle = T.lbl; x.lineWidth = 2; x.beginPath(); x.moveTo(0, 230); x.lineTo(0, 270); x.stroke(); x.restore();
+  } else if (T.side === 'burst') {
+    x.save(); x.translate(900, 290); x.fillStyle = T.colors[2];
+    x.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, r = i % 2 ? 60 : 120; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.closePath(); x.fill();
+    x.fillStyle = T.colors[0]; x.beginPath(); x.arc(0, 0, 42, 0, Math.PI * 2); x.fill(); x.restore();
+  }
+  // ---- rótulo (encolhe e quebra em até 2 linhas pra não bater no enfeite)
   const label = [...(g.extras || '').split(/[,;·]+/).map((e) => e.trim()).filter(Boolean), 'Amigo secreto'].join(' · ').toUpperCase();
-  const LBL_W = 660; let lfs = 26, lLines = [label];
+  const LBL_W = 640; let lfs = 26, lLines = [label];
   const spacing = (px) => { if ('letterSpacing' in x) x.letterSpacing = px; };
   const wrapText = (txt, maxW) => { const out = []; let cur = ''; for (const w of txt.split(/\s+/)) { const tt = cur ? cur + ' ' + w : w; if (x.measureText(tt).width > maxW && cur) { out.push(cur); cur = w; } else cur = tt; } if (cur) out.push(cur); return out; };
   for (; lfs >= 18; lfs -= 1) { x.font = `600 ${lfs}px ${SANS}`; spacing(lfs >= 22 ? '5px' : '3px'); if (x.measureText(label).width <= LBL_W) { lLines = [label]; break; } lLines = wrapText(label, LBL_W); if (lLines.length <= 2 && lfs <= 22) break; }
-  x.fillStyle = '#C8372D'; x.strokeStyle = '#C8372D'; x.lineWidth = 3; x.lineCap = 'round';
+  x.fillStyle = T.t2; x.strokeStyle = T.t2; x.lineWidth = 3; x.lineCap = 'round';
   x.stroke(new Path2D('M110,160 v28 M96,174 h28 M100,164 l20,20 M120,164 l-20,20'));
   lLines.slice(0, 2).forEach((ln, i) => x.fillText(ln, 140, 184 + i * (lfs + 12)));
   spacing('0px');
   const titleTop = 184 + (Math.min(lLines.length, 2) - 1) * (lfs + 12) + 26;
-  // textos de baixo do título: valor + recado (até 2 linhas)
-  x.font = `italic 500 30px ${SERIF}`; const noteLines = g.note ? wrapText(g.note, 700).slice(0, 2) : [];
+  x.font = `italic 500 30px ${SERIF}`; const noteLines = g.note ? wrapText(g.note, 680).slice(0, 2) : [];
   const belowH = 70 + noteLines.length * 40;
-  // título (última palavra em vermelho itálico): encolhe pela largura E pela altura disponível
-  const words = String(t).trim().split(/\s+/); let l2 = words.length > 1 ? words.pop() : ''; let l1 = words.join(' ');
-  const maxW = 700; const maxH = 730 - titleTop - belowH; let fs = 132, l1Lines = [l1];
-  for (; fs > 40; fs -= 3) {
-    x.font = `600 ${fs}px ${SERIF}`; l1Lines = l1 ? wrapText(l1, maxW) : [];
+  // ---- título (última palavra em destaque): encolhe pela largura e pela altura
+  const words = String(t).trim().split(/\s+/); const l2 = words.length > 1 ? words.pop() : ''; const l1 = words.join(' ');
+  const maxW = 660; const maxH = 730 - titleTop - belowH; let fs = 132, l1Lines = [l1];
+  const tryFs = (f, maxLines1) => {
+    x.font = `600 ${f}px ${SERIF}`; const ls = l1 ? wrapText(l1, maxW) : [];
     const wideWord = Math.max(...l1.split(/\s+/).map((w) => x.measureText(w).width), 0);
-    x.font = `italic 500 ${fs}px ${SERIF}`; const w2 = l2 ? x.measureText(l2).width : 0;
-    const n = l1Lines.length + (l2 ? 1 : 0);
-    if (wideWord <= maxW && w2 <= maxW && n <= 3 && n * fs * 1.04 <= maxH) break;
-  }
+    x.font = `italic 500 ${f}px ${SERIF}`; const w2 = l2 ? x.measureText(l2).width : 0;
+    const n = ls.length + (l2 ? 1 : 0);
+    return wideWord <= maxW && w2 <= maxW && ls.length <= maxLines1 && n * f * 1.04 <= maxH ? ls : null;
+  };
+  let found = null, f;
+  for (f = 132; f >= 84; f -= 3) { found = tryFs(f, 1); if (found) break; }
+  if (!found) for (f = 132; f > 40; f -= 3) { found = tryFs(f, 2); if (found) break; }
+  if (found) { fs = f; l1Lines = found; } else { fs = 40; x.font = `600 ${fs}px ${SERIF}`; l1Lines = wrapText(l1, maxW).slice(0, 2); }
   let ty = titleTop;
-  x.fillStyle = '#1F4D3A'; l1Lines.forEach((ln) => { ty += fs; x.font = `600 ${fs}px ${SERIF}`; x.fillText(ln, 96, ty); });
-  if (l2) { ty += fs; x.fillStyle = '#C8372D'; x.font = `italic 500 ${fs}px ${SERIF}`; x.fillText(l2, 96, ty); }
-  let y = ty + 64;
-  x.fillStyle = '#4A524D'; x.font = `500 32px ${SANS}`; x.fillText(g.value ? `Troca de presentes de até R$ ${g.value}` : 'Troca de presentes', 96, y);
-  x.font = `italic 500 30px ${SERIF}`; x.fillStyle = '#1F4D3A'; noteLines.forEach((ln, i) => x.fillText(ln, 96, y + 54 + i * 40));
-  // informações
-  const top = 760; x.fillStyle = '#D9D5CC'; x.fillRect(96, top, W - 192, 2);
-  const cell = (label, val, cx, cy, color) => { x.fillStyle = '#6B716D'; x.font = `600 20px ${SANS}`; if ('letterSpacing' in x) x.letterSpacing = '3px'; x.fillText(label, cx, cy); if ('letterSpacing' in x) x.letterSpacing = '0px'; x.fillStyle = color || '#1D2420'; x.font = `600 40px ${SANS}`; x.fillText(val, cx, cy + 50); };
+  x.fillStyle = T.t1; l1Lines.forEach((ln) => { ty += fs; x.font = `600 ${fs}px ${SERIF}`; x.fillText(ln, 96, ty); });
+  if (l2) { ty += fs; x.fillStyle = T.t2; x.font = `italic 500 ${fs}px ${SERIF}`; x.fillText(l2, 96, ty); }
+  const y = ty + 64;
+  x.fillStyle = T.soft; x.font = `500 32px ${SANS}`; x.fillText(g.value ? `Troca de presentes de até R$ ${g.value}` : 'Troca de presentes', 96, y);
+  x.font = `italic 500 30px ${SERIF}`; x.fillStyle = T.t1; noteLines.forEach((ln, i) => x.fillText(ln, 96, y + 54 + i * 40));
+  // ---- informações
+  const top = 760; x.fillStyle = T.line; x.fillRect(96, top, W - 192, 2);
+  const lab = (txt, lx, ly) => { x.fillStyle = T.lbl; x.font = `600 20px ${SANS}`; spacing('3px'); x.fillText(txt, lx, ly); spacing('0px'); };
+  const cell = (label, val, cx, cy) => { lab(label, cx, cy); x.fillStyle = T.t2; x.font = `600 40px ${SANS}`; x.fillText(val, cx, cy + 50); };
   let cx = 96; const fmtD = g.date ? fmtDate(g.date) : '';
-  if (fmtD) { cell('DATA', fmtD, cx, top + 50, '#C8372D'); cx += 220; }
-  if (g.time) { cell('HORÁRIO', g.time, cx, top + 50, '#C8372D'); cx += 220; }
-  if (!fmtD && !g.time) cell('QUANDO', 'Em breve', cx, top + 50, '#C8372D');
+  if (fmtD) { cell('DATA', fmtD, cx, top + 50); cx += 220; }
+  if (g.time) { cell('HORÁRIO', g.time, cx, top + 50); cx += 220; }
+  if (!fmtD && !g.time) cell('QUANDO', 'Em breve', cx, top + 50);
   if (g.place) {
-    x.fillStyle = '#6B716D'; x.font = `600 20px ${SANS}`; if ('letterSpacing' in x) x.letterSpacing = '3px'; x.fillText('LOCAL', 96, top + 150); if ('letterSpacing' in x) x.letterSpacing = '0px';
-    x.fillStyle = '#1D2420'; let pfs = 32, lines; for (; pfs >= 22; pfs -= 2) { x.font = `500 ${pfs}px ${SANS}`; lines = wrapText(g.place, W - 192); if (lines.length <= 2) break; } if (lines.length > 2) { lines = lines.slice(0, 2); lines[1] = lines[1].replace(/\s*\S*$/, '') + '…'; } lines.forEach((ln, i) => x.fillText(ln, 96, top + 192 + i * (pfs + 10)));
+    lab('LOCAL', 96, top + 150);
+    x.fillStyle = T.ink; let pfs = 32, lines; for (; pfs >= 22; pfs -= 2) { x.font = `500 ${pfs}px ${SANS}`; lines = wrapText(g.place, W - 192); if (lines.length <= 2) break; } if (lines.length > 2) { lines = lines.slice(0, 2); lines[1] = lines[1].replace(/\s*\S*$/, '') + '…'; } lines.forEach((ln, i) => x.fillText(ln, 96, top + 192 + i * (pfs + 10)));
   }
   return new Promise((r) => c.toBlob(r, 'image/png'));
 }
+
 function inviteCard() {
   return `<section class="card" id="inv"><h2>Convite pronto</h2><p class="soft small" style="margin:6px 0 0">Imagem com o título, data, horário, local, valor e o que vai ter na festa. Pra mudar algo, edite o sorteio.</p><div id="invout"><div class="aiph"><span>Montando o convite…</span></div></div>
     <div class="row" style="margin-top:12px"><a class="btn" id="invdl" download="convite-amigo-secreto.png" hidden>Baixar imagem</a><button class="btn alt" id="invsh" hidden>Compartilhar</button></div></section>`;
@@ -453,15 +539,26 @@ async function bindInvite(group) {
   if (navigator.canShare && navigator.canShare({ files: [file] })) { const sh = $('#invsh'); sh.hidden = false; sh.addEventListener('click', () => navigator.share({ files: [file], text: `🎁 Amigo secreto ${title}!` }).catch(() => {})); }
 }
 
+const themePicker = (sel) => `<label>Tema da festa</label><div class="themes" role="radiogroup">${Object.entries(THEMES).map(([k, v]) => `<label class="th"><input type="radio" name="theme" value="${k}" ${k === sel ? 'checked' : ''}><span style="--a:${UI[k][1]};--b:${UI[k][0]}">${esc(v.name)}</span></label>`).join('')}</div>`;
+function bindThemePicker(auto) {
+  let touched = !auto; app.querySelectorAll('input[name=theme]').forEach((r) => r.addEventListener('change', () => { touched = true; setDecor(r.value); }));
+  const t = $('#t'); if (t) t.addEventListener('input', () => { if (touched) return; const k = guessTheme(t.value); const r = app.querySelector(`input[name=theme][value=${k}]`); if (r && !r.checked) { r.checked = true; setDecor(k); } });
+}
+const cleanLink = (v) => { v = String(v || '').trim(); return /^https:\/\/[^\s]+$/i.test(v) ? v.slice(0, 500) : ''; };
+const pickedTheme = () => app.querySelector('input[name=theme]:checked')?.value || 'festa';
+
 function pageCreate() {
   if (!user || (user.isAnonymous && !myEmail())) { app.innerHTML = homeNav('org') + `${backLink('./', 'Início')}<h1>Área do <em>organizador</em></h1>${loginCard()}`; bindLogin('?p=org&novo=1'); return; }
   const people = [{ n: '' }, { n: '' }, { n: '' }]; const fixed = [];
   app.innerHTML = orgNav('criar') + `${backLink('?p=org', 'Meus amigos secretos')}<h1>Novo amigo <em>secreto</em></h1><p class="soft">3 passos e pronto. Ninguém vê quem tirou quem, nem você.</p>
   <form id="cf">
   <section class="card"><h2><span class="num">1</span> O evento</h2>
-    <label for="t">Título</label><input id="t" required placeholder="Ex.: Natal da Família Silva">
+    <label for="t">Título</label><input id="t" required placeholder="Ex.: Natal da Família Silva, Aniversário da Ana…">
+    ${themePicker('festa')}
     <div class="grid2"><div><label for="d">Data</label><input id="d" type="date"></div><div><label for="h">Horário</label><input id="h" placeholder="21h"></div></div>
     <label for="p">Local</label><input id="p" placeholder="Endereço ou nome do lugar">
+    <label for="ml">Link da localização <span class="soft">(opcional)</span></label><input id="ml" type="url" inputmode="url" placeholder="Cole o link do Google Maps">
+    <p class="soft small" style="margin:6px 0 0">Sem link, os botões de Maps, Waze e Uber usam o endereço acima.</p>
     <label for="v">Valor do presente (R$)</label><input id="v" inputmode="numeric" placeholder="50">
     <label for="x">O que mais vai ter? <span class="soft">(opcional)</span></label><input id="x" maxlength="60" placeholder="Ex.: Jantar, Bingo">
     <label for="nt">Recado <span class="soft">(opcional)</span></label><input id="nt" maxlength="90" placeholder="Ex.: Bora fechar o ano juntos!"></section>
@@ -480,7 +577,7 @@ function pageCreate() {
     const ns = names(); const opt = (sel) => `<option value="">Escolha…</option>${ns.map((x) => `<option ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('')}`;
     $('#fx').innerHTML = fixed.map((f, i) => `<div class="row" style="margin-top:10px"><select data-fa="${i}" style="flex:1">${opt(f.a)}</select><span class="soft">tira</span><select data-fb="${i}" style="flex:1">${opt(f.b)}</select><button type="button" class="x" data-fdel="${i}" aria-label="Remover">×</button></div>`).join('');
   };
-  renderP(); renderF();
+  renderP(); renderF(); bindThemePicker(true);
   $('#ppl').addEventListener('input', (e) => { const i = e.target.dataset.n; if (i != null) people[i].n = e.target.value; });
   $('#ppl').addEventListener('change', (e) => { const d = e.target.dataset; if (d.n != null) { renderP(); renderF(); } if (d.k != null) { people[d.k].kid = e.target.checked; renderP(); } if (d.r != null) people[d.r].resp = e.target.value; });
   $('#ppl').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.n != null) { e.preventDefault(); people.push({ n: '' }); renderP(); renderF(); $(`[data-n="${people.length - 1}"]`).focus(); } });
@@ -510,7 +607,7 @@ function pageCreate() {
     });
     try {
       const batch = F.writeBatch(db);
-      batch.set(F.doc(db, 'groups', g), { title, date: $('#d').value, time: $('#h').value.trim(), place: $('#p').value.trim(), value: $('#v').value.trim(), extras: $('#x').value.trim(), note: $('#nt').value.trim(), names: ns, createdAt: F.serverTimestamp() });
+      batch.set(F.doc(db, 'groups', g), { title, date: $('#d').value, time: $('#h').value.trim(), place: $('#p').value.trim(), value: $('#v').value.trim(), extras: $('#x').value.trim(), note: $('#nt').value.trim(), theme: pickedTheme(), mapLink: cleanLink($('#ml').value), names: ns, createdAt: F.serverTimestamp() });
       batch.set(F.doc(db, 'orgs', g), { ownerUid: user.uid, ownerEmail: myEmail(), title, msgs, sent: {}, createdAt: F.serverTimestamp() });
       batch.set(await indexRef(myEmail()), { email: myEmail(), gids: F.arrayUnion(g) }, { merge: true });
       await batch.commit(); location.href = `?p=org&g=${g}&criado=1`;
