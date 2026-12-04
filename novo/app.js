@@ -105,6 +105,11 @@ function bindWishForm(gid, wishes, after) {
   });
 }
 
+// ---------- Menu ----------
+function tabs(items, active) {
+  return `<nav class="tabs" aria-label="Menu">${items.map(([id, label, href]) => `<a href="${href}" ${id === active ? 'aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
+}
+
 // ---------- Páginas ----------
 async function pageHome() {
   const m = mine();
@@ -115,16 +120,21 @@ async function pageHome() {
   <a class="btn full" style="margin-top:24px" href="?criar">Criar outro amigo secreto</a>`;
 }
 
-async function pageGroup(gid) {
+async function pageGroup(gid, aba) {
   const group = await getGroup(gid);
   if (!group) { app.innerHTML = `<h1>Ops</h1><p class="soft">Não encontrei esse amigo secreto. Confere o link.</p>`; return; }
   const wishes = await getWishes(gid);
   const done = group.names.filter((n) => wishes[n]?.items?.some(Boolean)).length;
-  app.innerHTML = `<h1>${titleHTML(group.title)}</h1>
+  const g = encodeURIComponent(gid);
+  const head = `<h1>${titleHTML(group.title)}</h1>
   <p class="soft">${info(group)}${group.value ? ` · presente de até R$&nbsp;${esc(group.value)}` : ''}</p>
-  <section class="card"><h2>Seus 3 presentes</h2><p class="soft small" style="margin:6px 0 0">Escolha seu nome e escreva o que gostaria de ganhar.</p>${wishForm(group)}</section>
-  <section class="card"><h2>Lista de presentes</h2><p class="soft small" style="margin:6px 0 0">${done} de ${group.names.length} já colocaram. Procure o nome do seu amigo secreto.</p>${wishesHTML(group, wishes)}</section>`;
-  bindWishForm(gid, wishes, () => pageGroup(gid));
+  ${tabs([['meus', 'Meus presentes', `?g=${g}`], ['lista', `Lista de presentes (${done})`, `?g=${g}&aba=lista`]], aba === 'lista' ? 'lista' : 'meus')}`;
+  if (aba === 'lista') {
+    app.innerHTML = head + `<section class="card"><h2>Lista de presentes</h2><p class="soft small" style="margin:6px 0 0">${done} de ${group.names.length} já colocaram. Procure o nome do seu amigo secreto.</p>${wishesHTML(group, wishes)}</section>`;
+    return;
+  }
+  app.innerHTML = head + `<section class="card"><h2>Seus 3 presentes</h2><p class="soft small" style="margin:6px 0 0">Escolha seu nome e escreva o que gostaria de ganhar.</p>${wishForm(group)}</section>`;
+  bindWishForm(gid, wishes, () => { location.href = `?g=${g}&aba=lista`; });
 }
 
 async function pageReveal(gid, code) {
@@ -138,17 +148,18 @@ async function pageReveal(gid, code) {
     <div id="opened" hidden><p class="soft" style="margin:14px 0 0">${res.kid ? esc(res.g) + ' tirou:' : 'Você tirou:'}</p><p class="who" id="who">${esc(res.r)}</p>
     <p class="soft">${info(group)}${group.value ? `<br>Presente de até R$&nbsp;${esc(group.value)}` : ''}</p></div></div>
     <section class="card" id="after" hidden><h2>O que ${esc(res.r)} quer ganhar</h2><div id="theirs"></div></section>
+    <a class="btn alt full" id="toList" hidden style="margin-top:16px" href="?g=${encodeURIComponent(gid)}&aba=lista">Ver a lista de presentes de todo mundo</a>
     <section class="card" id="mineBox" hidden><h2>${res.kid ? `Presentes de ${esc(res.g)}` : 'Seus 3 presentes'}</h2><p class="soft small" style="margin:6px 0 0">Assim quem tirou ${res.kid ? esc(res.g) : 'você'} sabe o que dar.</p>${wishForm(group, res.g)}</section>`;
   const showRest = async () => {
     const wishes = await getWishes(gid);
     $('#theirs').innerHTML = wishesHTML(group, wishes, res.r).replace(/<h3>.*?<\/h3>/, '');
-    $('#after').hidden = false; $('#mineBox').hidden = false;
+    $('#after').hidden = false; $('#mineBox').hidden = false; $('#toList').hidden = false;
     bindWishForm(gid, wishes);
   };
   $('#open').addEventListener('click', () => { $('#closed').hidden = true; $('#opened').hidden = false; $('#who').classList.add('pop'); showRest(); });
 }
 
-async function pageAdmin(aid) {
+async function pageAdmin(aid, aba) {
   await fb();
   const snap = await F.getDoc(F.doc(db, 'admin', aid));
   if (!snap.exists()) { app.innerHTML = `<h1>Ops</h1><p class="soft">Não encontrei esse link de organizador.</p>`; return; }
@@ -158,13 +169,19 @@ async function pageAdmin(aid) {
   const groupUrl = `${BASE}?g=${encodeURIComponent(a.g)}`;
   const groupMsg = `🎁 Amigo secreto ${a.title}! Coloque aqui os 3 presentes que você quer ganhar e veja a lista de todo mundo: ${groupUrl}`;
   const n = Object.values(sent).filter(Boolean).length;
-  app.innerHTML = `<h1>${titleHTML(a.title)}</h1><p class="soft">Página do organizador. Guarde este link: é por ele que você volta aqui.</p>
-  <div class="note"><b>Não toque nos links dos outros</b>, senão você descobre quem a pessoa tirou.</div>
+  const A = encodeURIComponent(aid);
+  const wdone = group ? group.names.filter((x) => wishes[x]?.items?.some(Boolean)).length : 0;
+  const head = `<h1>${titleHTML(a.title)}</h1><p class="soft">Página do organizador. Guarde este link: é por ele que você volta aqui.</p>
+  ${tabs([['envio', 'Envio', `?admin=${A}`], ['presentes', `Presentes (${wdone})`, `?admin=${A}&aba=presentes`]], aba === 'presentes' ? 'presentes' : 'envio')}`;
+  if (aba === 'presentes') {
+    app.innerHTML = head + (group ? `<section class="card"><h2>Lista de presentes</h2><p class="soft small" style="margin:6px 0 0">${wdone} de ${group.names.length} já colocaram.</p>${wishesHTML(group, wishes)}</section>` : '');
+    return;
+  }
+  app.innerHTML = head + `<div class="note"><b>Não toque nos links dos outros</b>, senão você descobre quem a pessoa tirou.</div>
   <section class="card"><h2>1. Mande no privado de cada um</h2><p class="soft small" style="margin:6px 0 0">${n} de ${a.msgs.length} enviadas</p>
   ${a.msgs.map((m, i) => `<div class="msg ${sent[i] ? 'done' : ''}"><b>Mandar para: ${esc(m.to)}</b><p class="soft small" style="margin:4px 0 0">${esc(m.text)}</p>
     <div class="row" style="margin-top:10px"><button class="btn" data-copy="${i}">Copiar mensagem</button><label class="chk"><input type="checkbox" data-sent="${i}" ${sent[i] ? 'checked' : ''}> Enviada</label></div></div>`).join('')}</section>
   <section class="card"><h2>2. Mande no grupo</h2><p class="soft small" style="margin:6px 0 10px">Link pra todo mundo colocar os presentes.</p><p class="msg small">${esc(groupMsg)}</p><button class="btn" id="copyGroup">Copiar mensagem do grupo</button></section>
-  ${group ? `<section class="card"><h2>Presentes</h2><p class="soft small" style="margin:6px 0 0">${group.names.filter((x) => wishes[x]?.items?.some(Boolean)).length} de ${group.names.length} já colocaram.</p>${wishesHTML(group, wishes)}</section>` : ''}
   <a class="btn alt full" style="margin-top:20px" href="./">Página inicial</a>`;
   const copy = async (t) => { try { await navigator.clipboard.writeText(t); toast('Copiada!'); } catch { toast('Não deu pra copiar'); } };
   app.addEventListener('click', (e) => { const b = e.target.closest('[data-copy]'); if (b) { const m = a.msgs[b.dataset.copy]; copy(m.text + '\n' + m.url); } });
@@ -264,9 +281,9 @@ function pageImport() {
       app.innerHTML = `<h1>Quase pronto</h1><p class="soft">Esta página ainda está sendo configurada.</p>`; return;
     }
     const code = location.hash.slice(1);
-    if (params.has('admin')) await pageAdmin(params.get('admin'));
+    if (params.has('admin')) await pageAdmin(params.get('admin'), params.get('aba'));
     else if (params.has('g') && code) await pageReveal(params.get('g'), code);
-    else if (params.has('g')) await pageGroup(params.get('g'));
+    else if (params.has('g')) await pageGroup(params.get('g'), params.get('aba'));
     else if (params.has('criar')) pageCreate();
     else if (params.has('importar')) pageImport();
     else await pageHome();
