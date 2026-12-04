@@ -1,14 +1,16 @@
 import { firebaseConfig } from './config.js';
 
-// Amigos secretos em destaque na página inicial
-const FEATURED = [{ title: "Natal dos Faustino's", g: 'natal-faustinos-2026' }];
+const DEV_EMAIL = 'alexandremota96@gmail.com';
+const FB = '10.12.2';
 
-const $ = (s) => document.querySelector(s);
+const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const BASE = location.origin + location.pathname;
-const params = new URLSearchParams(location.search);
-const toast = (t) => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 1600); };
+const Q = new URLSearchParams(location.search);
+const toast = (t) => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1800); };
+const copy = async (t, msg = 'Copiado!') => { try { await navigator.clipboard.writeText(t); toast(msg); } catch { toast('Não deu pra copiar'); } };
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 
 // Luzinhas
 {
@@ -18,6 +20,13 @@ const toast = (t) => { const el = $('#toast'); el.textContent = t; el.classList.
 }
 
 const BOW = '<svg class="bow" width="90" height="90" viewBox="0 0 120 120" aria-hidden="true"><path d="M56,56 L38,106 L48,100 L54,112 L64,60Z" fill="#A82E25"/><path d="M64,56 L82,106 L72,100 L66,112 L56,60Z" fill="#A82E25"/><path d="M60,50 C30,18 6,28 12,52 C18,74 46,66 60,50Z" fill="#C8372D"/><path d="M60,50 C90,18 114,28 108,52 C102,74 74,66 60,50Z" fill="#C8372D"/><rect x="51" y="41" width="18" height="20" rx="6" fill="#9E2A22"/></svg>';
+const ICON = {
+  gift: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="9" width="18" height="12" rx="2"/><path d="M3 13h18M12 9v12"/><path d="M12 9c-1.5-3-5-3.5-5-1.2C7 9 9.5 9 12 9zM12 9c1.5-3 5-3.5 5-1.2C17 9 14.5 9 12 9z"/></svg>',
+  star: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20M5 5l14 14M19 5L5 19"/></svg>',
+  code: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg>',
+  check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>',
+  back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
+};
 
 // ---------- Codificação do resultado dentro do link ----------
 const te = new TextEncoder(), td = new TextDecoder();
@@ -50,169 +59,256 @@ function draw(people, fixed) {
 }
 
 // ---------- Firebase ----------
-let db, F;
+let db, F, auth, A, user = null;
 async function fb() {
   if (db) return db;
-  if (!firebaseConfig) throw new Error('config');
-  const v = '10.12.2';
-  const [{ initializeApp }, fs] = await Promise.all([
-    import(`https://www.gstatic.com/firebasejs/${v}/firebase-app.js`),
-    import(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore.js`),
+  const [{ initializeApp }, fs, au] = await Promise.all([
+    import(`https://www.gstatic.com/firebasejs/${FB}/firebase-app.js`),
+    import(`https://www.gstatic.com/firebasejs/${FB}/firebase-firestore.js`),
+    import(`https://www.gstatic.com/firebasejs/${FB}/firebase-auth.js`),
   ]);
-  F = fs; db = fs.getFirestore(initializeApp(firebaseConfig)); return db;
+  const fa = initializeApp(firebaseConfig);
+  F = fs; A = au; db = fs.getFirestore(fa); auth = au.getAuth(fa);
+  await new Promise((res) => { const off = au.onAuthStateChanged(auth, (u) => { user = u; off(); res(); }); });
+  return db;
 }
+const myEmail = () => (user?.email || '').toLowerCase();
+const isDev = () => myEmail() === DEV_EMAIL;
 const getGroup = async (g) => { await fb(); const s = await F.getDoc(F.doc(db, 'groups', g)); return s.exists() ? s.data() : null; };
 const getWishes = async (g) => { await fb(); const s = await F.getDocs(F.collection(db, 'groups', g, 'wishes')); const o = {}; s.forEach((d) => (o[d.id] = d.data())); return o; };
+const hasWish = (w) => !!w?.items?.some(Boolean);
 
-// ---------- Organizadores lembrados neste aparelho ----------
-const mine = () => { try { return JSON.parse(localStorage.getItem('as-mine') || '[]'); } catch { return []; } };
-const remember = (x) => { try { const m = mine().filter((y) => y.a !== x.a); m.unshift(x); localStorage.setItem('as-mine', JSON.stringify(m)); } catch {} };
-
-const fmtDate = (d) => { if (!d) return ''; const [y, m, dd] = d.split('-'); return `${dd}/${m}`; };
+// ---------- Pedaços de interface ----------
+const fmtDate = (d) => { if (!d) return ''; const [, m, dd] = d.split('-'); return `${dd}/${m}`; };
 const info = (g) => [g.date && fmtDate(g.date), g.time && `às ${g.time}`, g.place].filter(Boolean).map(esc).join(' · ');
-const titleHTML = (t) => { const i = t.lastIndexOf(' '); return i > 0 ? `${esc(t.slice(0, i))} <em>${esc(t.slice(i + 1))}</em>` : esc(t); };
+const titleHTML = (t) => { const i = String(t).lastIndexOf(' '); return i > 0 ? `${esc(t.slice(0, i))} <em>${esc(t.slice(i + 1))}</em>` : esc(t); };
+const tabs = (items, active) => `<nav class="tabs" aria-label="Menu">${items.map(([id, label, href]) => `<a href="${href}" ${id === active ? 'aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
+const backLink = (href, label) => `<a class="back" href="${href}">${ICON.back}${esc(label)}</a>`;
+const bar = (n, total) => `<div class="bar" role="progressbar" aria-valuenow="${n}" aria-valuemax="${total}"><i style="width:${total ? (n / total) * 100 : 0}%"></i></div>`;
+const userBox = () => user ? `<div class="userbox"><span>${esc(user.email)}${isDev() ? ' · <b>dev</b>' : ''}</span><button class="link" id="logout">Sair</button></div>` : '';
+const bindLogout = () => { const b = $('#logout'); if (b) b.addEventListener('click', async () => { await A.signOut(auth); location.href = './'; }); };
+const fail = (t) => { app.innerHTML = `<h1>Ops</h1><p class="soft">${esc(t)}</p><a class="btn alt" href="./">Página inicial</a>`; };
 
-function wishesHTML(group, wishes, only) {
-  const names = only ? [only] : group.names;
-  return names.map((n) => {
+function wishList(group, wishes, only) {
+  return (only ? [only] : group.names).map((n) => {
     const w = wishes[n];
-    return `<div class="wish"><h3>${esc(n)}</h3>${w && w.items?.filter(Boolean).length ? `<ol>${w.items.filter(Boolean).map((i) => `<li>${esc(i)}</li>`).join('')}</ol>` : '<p class="soft small" style="margin:4px 0 0">Ainda não colocou os presentes.</p>'}</div>`;
+    return `<div class="wish"><div class="wh"><h3>${esc(n)}</h3>${hasWish(w) ? `<span class="chip ok">${ICON.check} pronto</span>` : '<span class="chip">pendente</span>'}</div>
+      ${hasWish(w) ? `<ol>${w.items.filter(Boolean).map((i) => `<li>${esc(i)}</li>`).join('')}</ol>` : '<p class="soft small" style="margin:4px 0 0">Ainda não colocou os presentes.</p>'}</div>`;
   }).join('');
 }
 
-function wishForm(group, preset) {
-  return `<form id="wf">
-    ${preset ? `<input type="hidden" id="wn" value="${esc(preset)}">` : `<label for="wn">Seu nome</label><select id="wn" required><option value="">Escolha…</option>${group.names.map((n) => `<option>${esc(n)}</option>`).join('')}</select>`}
-    <label for="w1">Opção 1</label><input id="w1" maxlength="120" placeholder="Ex.: um livro, perfume, chinelo nº 38…">
-    <label for="w2">Opção 2</label><input id="w2" maxlength="120">
-    <label for="w3">Opção 3</label><input id="w3" maxlength="120">
-    <button class="btn full" style="margin-top:18px">Salvar meus presentes</button>
-  </form>`;
+function wishFields(prefix, w) {
+  return [0, 1, 2].map((i) => `<label for="${prefix}${i}">Opção ${i + 1}</label><input id="${prefix}${i}" maxlength="120" value="${esc(w?.items?.[i] || '')}" ${i === 0 ? 'placeholder="Ex.: um livro, perfume, chinelo nº 38…"' : ''}>`).join('');
 }
-function bindWishForm(gid, wishes, after) {
-  const f = $('#wf'); if (!f) return;
-  const fill = () => { const w = wishes[$('#wn').value]; ['w1', 'w2', 'w3'].forEach((id, i) => ($('#' + id).value = w?.items?.[i] || '')); };
-  $('#wn').addEventListener('change', fill); fill();
-  f.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const name = $('#wn').value; if (!name) return toast('Escolha seu nome');
-    const items = ['w1', 'w2', 'w3'].map((id) => $('#' + id).value.trim());
-    if (!items.some(Boolean)) return toast('Coloque pelo menos uma opção');
-    const b = f.querySelector('button'); b.disabled = true; b.textContent = 'Salvando…';
-    try { await fb(); await F.setDoc(F.doc(db, 'groups', gid, 'wishes', name), { name, items, updatedAt: F.serverTimestamp() }); toast('Presentes salvos!'); after && after(); }
-    catch (err) { toast('Não deu pra salvar, tenta de novo'); }
-    b.disabled = false; b.textContent = 'Salvar meus presentes';
+async function saveWish(gid, name, prefix) {
+  const items = [0, 1, 2].map((i) => $('#' + prefix + i).value.trim());
+  if (!items.some(Boolean)) { toast('Coloque pelo menos uma opção'); return false; }
+  await fb(); await F.setDoc(F.doc(db, 'groups', gid, 'wishes', name), { name, items, updatedAt: F.serverTimestamp() });
+  toast('Presentes salvos!'); return true;
+}
+
+// ---------- Login ----------
+const GLOGO = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+function loginCard(intro) {
+  return `<section class="card">${intro || ''}
+    <button class="btn full google" id="gbtn">${GLOGO}Entrar com Google</button>
+    <div class="or"><span>ou</span></div>
+    <form id="mailf"><label for="mail">Seu e-mail</label><input id="mail" type="email" inputmode="email" autocomplete="email" required placeholder="voce@email.com">
+    <button class="btn alt full" style="margin-top:12px">Receber link de acesso</button></form>
+    <p class="soft small" style="margin:12px 0 0">Sem senha: a gente manda um link pro seu e-mail. Se não chegar em 1 minuto, olhe o spam.</p></section>`;
+}
+function bindLogin(next) {
+  $('#gbtn').addEventListener('click', async () => {
+    await fb(); const p = new A.GoogleAuthProvider();
+    try { await A.signInWithPopup(auth, p); location.href = next; }
+    catch (e) { if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') { store.set('as-next', next); A.signInWithRedirect(auth, p); } else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') toast('Não deu pra entrar. Tente o link por e-mail.'); }
+  });
+  $('#mailf').addEventListener('submit', async (e) => {
+    e.preventDefault(); const email = $('#mail').value.trim().toLowerCase(); if (!email) return;
+    const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Enviando…';
+    try {
+      await fb(); store.set('as-email', email); store.set('as-next', next);
+      await A.sendSignInLinkToEmail(auth, email, { url: `${BASE}?login=1`, handleCodeInApp: true });
+      e.target.outerHTML = `<div class="note"><b>Link enviado para ${esc(email)}.</b><br>Abra seu e-mail e toque no link pra entrar. Pode fechar esta página.</div>`;
+    } catch (err) { console.error(err); toast('Não deu pra enviar o link'); b.disabled = false; b.textContent = 'Receber link de acesso'; }
   });
 }
-
-// ---------- Menu ----------
-function tabs(items, active) {
-  return `<nav class="tabs" aria-label="Menu">${items.map(([id, label, href]) => `<a href="${href}" ${id === active ? 'aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
+function devLoginCard() {
+  return `<section class="card"><button class="btn full google" id="gbtn">${GLOGO}Entrar com Google</button><div class="or"><span>ou</span></div>
+    <form id="pwf"><label for="mail">E-mail</label><input id="mail" type="email" autocomplete="username" value="${DEV_EMAIL}" required>
+    <label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required minlength="6">
+    <button class="btn alt full" style="margin-top:12px">Entrar</button>
+    <button type="button" class="link" id="mkpw" style="margin-top:10px">Primeira vez? Criar senha</button></form></section>`;
 }
-
-// ---------- Páginas ----------
-async function pageHome() {
-  const m = mine();
-  app.innerHTML = `<h1>Amigo <em>secreto</em></h1>
-  <p class="soft">Sorteio, links pra mandar no WhatsApp e lista de presentes, tudo num lugar só.</p>
-  ${FEATURED.map((f) => `<a class="card" style="display:block;text-decoration:none;color:inherit" href="?g=${encodeURIComponent(f.g)}"><h2 style="color:var(--green)">${titleHTML(f.title)}</h2><p class="soft" style="margin:6px 0 0">Ver e colocar presentes →</p></a>`).join('')}
-  ${m.length ? `<section class="card"><h2>Seus sorteios</h2><p class="soft small">Organizados neste aparelho.</p><ul class="list">${m.map((x) => `<li><a href="?admin=${encodeURIComponent(x.a)}">${esc(x.t)}</a></li>`).join('')}</ul></section>` : ''}
-  <a class="btn full" style="margin-top:24px" href="?criar">Criar outro amigo secreto</a>`;
+function bindDevLogin() {
+  $('#gbtn').addEventListener('click', async () => { await fb(); try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); location.href = '?p=dev'; } catch (e) { if (e.code !== 'auth/popup-closed-by-user') toast('Não deu pra entrar'); } });
+  $('#pwf').addEventListener('submit', async (e) => { e.preventDefault(); await fb(); try { await A.signInWithEmailAndPassword(auth, $('#mail').value.trim(), $('#pw').value); location.href = '?p=dev'; } catch { toast('E-mail ou senha incorretos'); } });
+  $('#mkpw').addEventListener('click', async () => {
+    await fb(); const email = $('#mail').value.trim().toLowerCase(), pw = $('#pw').value;
+    if (email !== DEV_EMAIL) return toast('Só o e-mail do desenvolvedor');
+    if (pw.length < 6) return toast('A senha precisa ter 6 caracteres ou mais');
+    try { const c = await A.createUserWithEmailAndPassword(auth, email, pw); await A.sendEmailVerification(c.user); app.innerHTML = `<h1>Confirme seu e-mail</h1><p class="soft">Mandamos um link de confirmação pra ${esc(email)}. Toque nele e depois volte aqui pra entrar com a senha.</p><a class="btn" href="?p=dev">Voltar</a>`; }
+    catch (err) { toast(err.code === 'auth/email-already-in-use' ? 'Esse e-mail já tem conta: entre com Google ou com a senha' : 'Não deu pra criar a senha'); }
+  });
 }
-
-async function pageGroup(gid, aba) {
-  const group = await getGroup(gid);
-  if (!group) { app.innerHTML = `<h1>Ops</h1><p class="soft">Não encontrei esse amigo secreto. Confere o link.</p>`; return; }
-  const wishes = await getWishes(gid);
-  const done = group.names.filter((n) => wishes[n]?.items?.some(Boolean)).length;
-  const g = encodeURIComponent(gid);
-  const head = `<h1>${titleHTML(group.title)}</h1>
-  <p class="soft">${info(group)}${group.value ? ` · presente de até R$&nbsp;${esc(group.value)}` : ''}</p>
-  ${tabs([['meus', 'Meus presentes', `?g=${g}`], ['lista', `Lista de presentes (${done})`, `?g=${g}&aba=lista`]], aba === 'lista' ? 'lista' : 'meus')}`;
-  if (aba === 'lista') {
-    app.innerHTML = head + `<section class="card"><h2>Lista de presentes</h2><p class="soft small" style="margin:6px 0 0">${done} de ${group.names.length} já colocaram. Procure o nome do seu amigo secreto.</p>${wishesHTML(group, wishes)}</section>`;
-    return;
-  }
-  app.innerHTML = head + `<section class="card"><h2>Seus 3 presentes</h2><p class="soft small" style="margin:6px 0 0">Escolha seu nome e escreva o que gostaria de ganhar.</p>${wishForm(group)}</section>`;
-  bindWishForm(gid, wishes, () => { location.href = `?g=${g}&aba=lista`; });
-}
-
-async function pageReveal(gid, code) {
-  const res = decodeResult(code);
-  const group = await getGroup(gid);
-  if (!res || !group) { app.innerHTML = `<h1>Ops</h1><p class="soft">Esse link não parece certo. Pede pro organizador mandar de novo.</p>`; return; }
-  app.innerHTML = `<div class="card center bowwrap" style="margin-top:40px">${BOW}
-    <p class="soft" style="font-size:20px;margin:8px 0 4px">Oi, ${esc(res.g)}!</p>
-    <h1 style="font-size:clamp(30px,8vw,40px)">${titleHTML(group.title)}</h1>
-    <div id="closed"><p class="soft">Seu amigo secreto está aqui dentro. Confere se ninguém está olhando!</p><button class="btn full" id="open">Toque para revelar</button></div>
-    <div id="opened" hidden><p class="soft" style="margin:14px 0 0">${res.kid ? esc(res.g) + ' tirou:' : 'Você tirou:'}</p><p class="who" id="who">${esc(res.r)}</p>
-    <p class="soft">${info(group)}${group.value ? `<br>Presente de até R$&nbsp;${esc(group.value)}` : ''}</p></div></div>
-    <section class="card" id="after" hidden><h2>O que ${esc(res.r)} quer ganhar</h2><div id="theirs"></div></section>
-    <a class="btn alt full" id="toList" hidden style="margin-top:16px" href="?g=${encodeURIComponent(gid)}&aba=lista">Ver a lista de presentes de todo mundo</a>
-    <section class="card" id="mineBox" hidden><h2>${res.kid ? `Presentes de ${esc(res.g)}` : 'Seus 3 presentes'}</h2><p class="soft small" style="margin:6px 0 0">Assim quem tirou ${res.kid ? esc(res.g) : 'você'} sabe o que dar.</p>${wishForm(group, res.g)}</section>`;
-  const showRest = async () => {
-    const wishes = await getWishes(gid);
-    $('#theirs').innerHTML = wishesHTML(group, wishes, res.r).replace(/<h3>.*?<\/h3>/, '');
-    $('#after').hidden = false; $('#mineBox').hidden = false; $('#toList').hidden = false;
-    bindWishForm(gid, wishes);
-  };
-  $('#open').addEventListener('click', () => { $('#closed').hidden = true; $('#opened').hidden = false; $('#who').classList.add('pop'); showRest(); });
-}
-
-async function pageAdmin(aid, aba) {
+async function finishEmailLogin() {
   await fb();
-  const snap = await F.getDoc(F.doc(db, 'admin', aid));
-  if (!snap.exists()) { app.innerHTML = `<h1>Ops</h1><p class="soft">Não encontrei esse link de organizador.</p>`; return; }
-  const a = snap.data(); const sent = a.sent || {};
-  remember({ a: aid, t: a.title });
-  const group = await getGroup(a.g); const wishes = await getWishes(a.g);
-  const groupUrl = `${BASE}?g=${encodeURIComponent(a.g)}`;
-  const groupMsg = `🎁 Amigo secreto ${a.title}! Coloque aqui os 3 presentes que você quer ganhar e veja a lista de todo mundo: ${groupUrl}`;
-  const n = Object.values(sent).filter(Boolean).length;
-  const A = encodeURIComponent(aid);
-  const wdone = group ? group.names.filter((x) => wishes[x]?.items?.some(Boolean)).length : 0;
-  const head = `<h1>${titleHTML(a.title)}</h1><p class="soft">Página do organizador. Guarde este link: é por ele que você volta aqui.</p>
-  ${tabs([['envio', 'Envio', `?admin=${A}`], ['presentes', `Presentes (${wdone})`, `?admin=${A}&aba=presentes`]], aba === 'presentes' ? 'presentes' : 'envio')}`;
-  if (aba === 'presentes') {
-    app.innerHTML = head + (group ? `<section class="card"><h2>Lista de presentes</h2><p class="soft small" style="margin:6px 0 0">${wdone} de ${group.names.length} já colocaram.</p>${wishesHTML(group, wishes)}</section>` : '');
+  if (!A.isSignInWithEmailLink(auth, location.href)) return location.replace('./');
+  let email = store.get('as-email', '');
+  if (!email) email = (prompt('Confirme seu e-mail') || '').trim().toLowerCase();
+  try { await A.signInWithEmailLink(auth, email, location.href); const n = store.get('as-next', '?p=org'); store.set('as-next', null); location.replace(n || '?p=org'); }
+  catch { fail('Esse link de acesso expirou ou já foi usado. Peça outro.'); }
+}
+
+// ---------- Home: seleção de perfil ----------
+function pageHome() {
+  app.innerHTML = `<h1>Amigo <em>secreto</em></h1>
+  <p class="soft">Sorteio, links pro WhatsApp e lista de presentes, tudo num lugar só. Como você quer entrar?</p>
+  <div class="profiles">
+    <a class="profile" href="?p=part"><span class="ic red">${ICON.gift}</span><span><b>Participante</b><small>Recebi um link de amigo secreto</small></span></a>
+    <a class="profile" href="?p=org"><span class="ic green">${ICON.star}</span><span><b>Organizador</b><small>Quero criar e cuidar de um amigo secreto</small></span></a>
+    <a class="profile" href="?p=dev"><span class="ic gold">${ICON.code}</span><span><b>Desenvolvedor</b><small>Visão geral de todo o sistema</small></span></a>
+  </div>${userBox()}`;
+  bindLogout();
+}
+
+const organizeCTA = () => `<a class="card cta" href="?p=org&como=1"><span class="ic green">${ICON.star}</span><span><b>Quer organizar um amigo secreto?</b><small>Crie o seu em 2 minutos, de graça →</small></span></a>`;
+function pagePartInfo() {
+  app.innerHTML = `${backLink('./', 'Início')}<h1>Sou <em>participante</em></h1>
+  <section class="card"><ol class="steps"><li><b>Procure no WhatsApp</b> a mensagem do organizador com o seu link.</li><li><b>Toque no link.</b> Ele abre direto na tela de “Toque para revelar”, sem login.</li><li>Depois de revelar, aparecem os menus pra <b>cadastrar seus presentes</b> e <b>ver a lista</b> de todo mundo.</li></ol>
+  <p class="soft small" style="margin:12px 0 0">Não recebeu? Peça pro organizador mandar de novo.</p></section>${organizeCTA()}`;
+}
+
+// ---------- Participante ----------
+async function pageReveal(gid, code, aba) {
+  const res = decodeResult(code); const group = await getGroup(gid);
+  if (!res || !group) return fail('Esse link não parece certo. Pede pro organizador mandar de novo.');
+  const key = 'as-rev-' + code.slice(-12); const revealed = store.get(key, false);
+  const g = encodeURIComponent(gid); const h = '#' + code;
+  const tab = revealed ? (aba || 'quem') : 'quem';
+  const menu = revealed ? tabs([['quem', 'Quem eu tirei', `?g=${g}${h}`], ['meus', res.kid ? 'Presentes' : 'Meus presentes', `?g=${g}&aba=meus${h}`], ['lista', 'Lista', `?g=${g}&aba=lista${h}`]], tab) : '';
+  const head = `<p class="soft center" style="margin:0">Oi, ${esc(res.g)}!</p><h1 class="center" style="font-size:clamp(30px,8vw,42px)">${titleHTML(group.title)}</h1>${menu}`;
+
+  if (tab === 'meus') {
+    const wishes = await getWishes(gid);
+    app.innerHTML = head + `<section class="card"><h2>${res.kid ? `Presentes de ${esc(res.g)}` : 'Seus 3 presentes'}</h2><p class="soft small" style="margin:6px 0 0">Assim quem tirou ${res.kid ? esc(res.g) : 'você'} sabe o que dar.</p>
+      <form id="wf">${wishFields('w', wishes[res.g])}<button class="btn full" style="margin-top:18px">Salvar presentes</button></form></section>${organizeCTA()}`;
+    $('#wf').addEventListener('submit', async (e) => { e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true; try { if (await saveWish(gid, res.g, 'w')) { location.href = `?g=${g}&aba=lista${h}`; return; } } catch { toast('Não deu pra salvar'); } b.disabled = false; });
     return;
   }
+  if (tab === 'lista') {
+    const wishes = await getWishes(gid); const done = group.names.filter((n) => hasWish(wishes[n])).length;
+    app.innerHTML = head + `<section class="card hl"><h2>O que ${esc(res.r)} quer ganhar</h2>${wishList(group, wishes, res.r)}</section>
+      <section class="card"><h2>Todo mundo</h2><p class="soft small" style="margin:6px 0 0">${done} de ${group.names.length} já colocaram</p>${bar(done, group.names.length)}${wishList(group, wishes)}</section>${organizeCTA()}`;
+    return;
+  }
+  app.innerHTML = head + `<div class="card center bowwrap" style="margin-top:44px">${BOW}
+    <div id="closed" ${revealed ? 'hidden' : ''}><p class="soft">Seu amigo secreto está aqui dentro. Confere se ninguém está olhando!</p><button class="btn full big" id="open">Toque para revelar</button></div>
+    <div id="opened" ${revealed ? '' : 'hidden'}><p class="soft" style="margin:6px 0 0">${res.kid ? esc(res.g) + ' tirou:' : 'Você tirou:'}</p><p class="who" id="who">${esc(res.r)}</p>
+    <p class="soft">${info(group)}${group.value ? `<br>Presente de até R$&nbsp;${esc(group.value)}` : ''}</p>
+    <div class="grid2" style="margin-top:16px"><a class="btn" href="?g=${g}&aba=meus${h}">Cadastrar presentes</a><a class="btn alt" href="?g=${g}&aba=lista${h}">Ver lista</a></div></div></div>
+    ${revealed ? organizeCTA() : ''}`;
+  $('#open')?.addEventListener('click', () => { store.set(key, true); pageReveal(gid, code, 'quem').then(() => $('#who')?.classList.add('pop')); });
+}
+
+// Página pública do grupo (link geral; serve também pra quem recebeu o link antigo)
+async function pageGroup(gid, aba) {
+  const group = await getGroup(gid); if (!group) return fail('Não encontrei esse amigo secreto. Confere o link.');
+  const wishes = await getWishes(gid); const done = group.names.filter((n) => hasWish(wishes[n])).length;
+  const g = encodeURIComponent(gid);
+  const head = `<h1>${titleHTML(group.title)}</h1><p class="soft">${info(group)}${group.value ? ` · presente de até R$&nbsp;${esc(group.value)}` : ''}</p>
+  ${tabs([['meus', 'Cadastrar presentes', `?g=${g}`], ['lista', `Lista (${done})`, `?g=${g}&aba=lista`]], aba === 'lista' ? 'lista' : 'meus')}`;
+  if (aba === 'lista') { app.innerHTML = head + `<section class="card"><p class="soft small" style="margin:0">${done} de ${group.names.length} já colocaram</p>${bar(done, group.names.length)}${wishList(group, wishes)}</section>${organizeCTA()}`; return; }
+  app.innerHTML = head + `<section class="card"><h2>Seus 3 presentes</h2><form id="wf"><label for="wn">Seu nome</label><select id="wn" required><option value="">Escolha…</option>${group.names.map((n) => `<option>${esc(n)}</option>`).join('')}</select>
+    <div id="wfields">${wishFields('w')}</div><button class="btn full" style="margin-top:18px">Salvar presentes</button></form></section>${organizeCTA()}`;
+  $('#wn').addEventListener('change', () => { $('#wfields').innerHTML = wishFields('w', wishes[$('#wn').value]); });
+  $('#wf').addEventListener('submit', async (e) => { e.preventDefault(); const n = $('#wn').value; if (!n) return toast('Escolha seu nome'); try { if (await saveWish(gid, n, 'w')) location.href = `?g=${g}&aba=lista`; } catch { toast('Não deu pra salvar'); } });
+}
+
+// ---------- Organizador ----------
+const howTo = () => `<section class="card"><h2>Como funciona</h2><ol class="steps">
+    <li><b>Entre</b> com Google ou com um link no seu e-mail. Sem senha.</li>
+    <li><b>Crie o amigo secreto:</b> nome do evento, data, valor e participantes. Crianças podem ter um responsável.</li>
+    <li><b>Sorteie.</b> Nem você vê quem tirou quem.</li>
+    <li><b>Mande os links</b> no privado de cada um pelo WhatsApp. Cada pessoa revela o seu, sem login, e cadastra os presentes.</li></ol></section>`;
+
+async function pageOrgHome() {
+  if (!user) {
+    app.innerHTML = `${backLink('./', 'Início')}<h1>Área do <em>organizador</em></h1>${Q.has('como') ? howTo() : ''}${loginCard('<h2 style="margin-bottom:14px">Entrar</h2>')}${Q.has('como') ? '' : howTo()}`;
+    bindLogin('?p=org'); return;
+  }
+  const snap = await F.getDocs(F.query(F.collection(db, 'orgs'), F.where('ownerEmail', '==', myEmail())));
+  const list = []; snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+  list.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+  const legacy = store.get('as-mine', []).filter((x) => !list.some((o) => o.title === x.t));
+  app.innerHTML = `${backLink('./', 'Início')}<h1>Meus amigos <em>secretos</em></h1>${userBox()}
+  <a class="btn full big" href="?p=org&novo=1" style="margin-top:18px">+ Criar amigo secreto</a>
+  ${list.length ? list.map((o) => `<a class="card item" href="?p=org&g=${encodeURIComponent(o.id)}"><span><b>${esc(o.title)}</b><small>${o.msgs.length} participantes · ${Object.values(o.sent || {}).filter(Boolean).length} links enviados</small></span><span aria-hidden="true">›</span></a>`).join('')
+    : `<section class="card"><p class="soft" style="margin:0">Você ainda não tem nenhum amigo secreto. Toque em <b>Criar</b> pra começar.</p></section>`}
+  ${legacy.length ? `<section class="card"><h2>Sorteios deste aparelho</h2><p class="soft small" style="margin:6px 0 0">Criados antes do login. Abra e toque em “Trazer pro meu perfil”.</p><ul class="list">${legacy.map((x) => `<li><a href="?admin=${encodeURIComponent(x.a)}">${esc(x.t)}</a></li>`).join('')}</ul></section>` : ''}
+  ${list.length ? '' : howTo()}`;
+  bindLogout();
+}
+
+async function pageOrgGroup(gid, aba) {
+  if (!user) { app.innerHTML = `<h1>Entrar</h1>${loginCard()}`; bindLogin(location.search); return; }
+  let o = null; try { const s = await F.getDoc(F.doc(db, 'orgs', gid)); o = s.exists() ? s.data() : null; } catch {}
+  if (!o) return fail('Você não tem acesso a esse amigo secreto com este e-mail.');
+  const group = await getGroup(gid); const wishes = await getWishes(gid);
+  const sent = o.sent || {}; const G = encodeURIComponent(gid);
+  const done = group.names.filter((n) => hasWish(wishes[n])).length;
+  const nSent = Object.values(sent).filter(Boolean).length;
+  const tab = ['cadastro', 'lista'].includes(aba) ? aba : 'envio';
+  const viaDev = isDev() && o.ownerEmail !== myEmail();
+  const head = `${backLink(viaDev ? '?p=dev' : '?p=org', viaDev ? 'Painel dev' : 'Meus amigos secretos')}
+  <h1>${titleHTML(o.title)}</h1><p class="soft">${info(group)}${group.value ? ` · até R$&nbsp;${esc(group.value)}` : ''}</p>
+  ${tabs([['envio', `Envio <small>${nSent}/${o.msgs.length}</small>`, `?p=org&g=${G}`], ['cadastro', 'Cadastro', `?p=org&g=${G}&aba=cadastro`], ['lista', `Presentes <small>${done}</small>`, `?p=org&g=${G}&aba=lista`]], tab)}`;
+
+  if (tab === 'lista') {
+    app.innerHTML = head + `<section class="card"><h2>Presentes por pessoa</h2><p class="soft small" style="margin:6px 0 0">${done} de ${group.names.length} já colocaram</p>${bar(done, group.names.length)}${wishList(group, wishes)}</section>`;
+    return;
+  }
+  if (tab === 'cadastro') {
+    app.innerHTML = head + `<section class="card"><h2>Cadastro de presentes</h2><p class="soft small" style="margin:6px 0 0">Toque em alguém pra cadastrar ou corrigir os presentes por essa pessoa, como os da vovó ou de uma criança.</p>${bar(done, group.names.length)}
+      <div class="acc">${group.names.map((n, i) => `<details><summary><span>${esc(n)}</span>${hasWish(wishes[n]) ? `<span class="chip ok">${ICON.check} pronto</span>` : '<span class="chip">pendente</span>'}</summary>
+        <form data-n="${esc(n)}" data-i="${i}">${wishFields('c' + i + '_', wishes[n])}<button class="btn full" style="margin-top:14px">Salvar presentes de ${esc(n)}</button></form></details>`).join('')}</div></section>`;
+    app.querySelectorAll('form[data-n]').forEach((f) => f.addEventListener('submit', async (e) => { e.preventDefault(); try { if (await saveWish(gid, f.dataset.n, 'c' + f.dataset.i + '_')) pageOrgGroup(gid, 'cadastro'); } catch { toast('Não deu pra salvar'); } }));
+    return;
+  }
+  const groupMsg = `🎁 Amigo secreto ${o.title}! Quem quiser, coloque aqui os 3 presentes que quer ganhar e veja a lista de todo mundo: ${BASE}?g=${G}`;
   app.innerHTML = head + `<div class="note"><b>Não toque nos links dos outros</b>, senão você descobre quem a pessoa tirou.</div>
-  <section class="card"><h2>1. Mande no privado de cada um</h2><p class="soft small" style="margin:6px 0 0">${n} de ${a.msgs.length} enviadas</p>
-  ${a.msgs.map((m, i) => `<div class="msg ${sent[i] ? 'done' : ''}"><b>Mandar para: ${esc(m.to)}</b><p class="soft small" style="margin:4px 0 0">${esc(m.text)}</p>
-    <div class="row" style="margin-top:10px"><button class="btn" data-copy="${i}">Copiar mensagem</button><label class="chk"><input type="checkbox" data-sent="${i}" ${sent[i] ? 'checked' : ''}> Enviada</label></div></div>`).join('')}</section>
-  <section class="card"><h2>2. Mande no grupo</h2><p class="soft small" style="margin:6px 0 10px">Link pra todo mundo colocar os presentes.</p><p class="msg small">${esc(groupMsg)}</p><button class="btn" id="copyGroup">Copiar mensagem do grupo</button></section>
-  <a class="btn alt full" style="margin-top:20px" href="./">Página inicial</a>`;
-  const copy = async (t) => { try { await navigator.clipboard.writeText(t); toast('Copiada!'); } catch { toast('Não deu pra copiar'); } };
-  app.addEventListener('click', (e) => { const b = e.target.closest('[data-copy]'); if (b) { const m = a.msgs[b.dataset.copy]; copy(m.text + '\n' + m.url); } });
+  <section class="card"><h2>Mande no privado</h2><p class="soft small" style="margin:6px 0 0"><span id="cnt">${nSent}</span> de ${o.msgs.length} enviados</p><div id="pb">${bar(nSent, o.msgs.length)}</div>
+  ${o.msgs.map((m, i) => `<div class="msg ${sent[i] ? 'done' : ''}"><b>Para: ${esc(m.to)}</b><p class="soft small" style="margin:4px 0 0">${esc(m.text)}</p>
+    <div class="row" style="margin-top:10px"><button class="btn" data-copy="${i}">Copiar mensagem</button><label class="chk"><input type="checkbox" data-sent="${i}" ${sent[i] ? 'checked' : ''}> Enviado</label></div></div>`).join('')}</section>
+  <section class="card"><h2>Mensagem pro grupo <span class="soft small" style="font-family:Inter">(opcional)</span></h2><p class="msg small">${esc(groupMsg)}</p><button class="btn alt" id="copyGroup">Copiar mensagem do grupo</button></section>`;
+  const setSent = async (i, val) => {
+    sent[i] = val; const c = app.querySelector(`[data-sent="${i}"]`); if (c) { c.checked = val; c.closest('.msg').classList.toggle('done', val); }
+    const n = Object.values(sent).filter(Boolean).length; $('#cnt').textContent = n; $('#pb').innerHTML = bar(n, o.msgs.length);
+    try { await F.updateDoc(F.doc(db, 'orgs', gid), { sent }); } catch { toast('Não deu pra salvar a marcação'); }
+  };
+  app.addEventListener('click', (e) => { const b = e.target.closest('[data-copy]'); if (b) { const m = o.msgs[b.dataset.copy]; copy(m.text + '\n' + m.url, 'Mensagem copiada!'); if (!sent[b.dataset.copy]) setSent(b.dataset.copy, true); } });
   $('#copyGroup').addEventListener('click', () => copy(groupMsg));
-  app.addEventListener('change', async (e) => {
-    const c = e.target.closest('[data-sent]'); if (!c) return;
-    sent[c.dataset.sent] = c.checked; c.closest('.msg').classList.toggle('done', c.checked);
-    try { await F.updateDoc(F.doc(db, 'admin', aid), { sent }); } catch { toast('Não deu pra salvar a marcação'); }
-  });
+  app.addEventListener('change', (e) => { const c = e.target.closest('[data-sent]'); if (c) setSent(c.dataset.sent, c.checked); });
 }
 
 function pageCreate() {
-  let people = [{ n: '' }, { n: '' }, { n: '' }];
-  let fixed = [];
-  app.innerHTML = `<h1>Novo amigo <em>secreto</em></h1><p class="soft">Preencha, toque em sortear e pronto. Ninguém vê quem tirou quem, nem você.</p>
+  if (!user) { app.innerHTML = `<h1>Entrar</h1>${loginCard()}`; bindLogin('?p=org&novo=1'); return; }
+  const people = [{ n: '' }, { n: '' }, { n: '' }]; const fixed = [];
+  app.innerHTML = `${backLink('?p=org', 'Meus amigos secretos')}<h1>Novo amigo <em>secreto</em></h1><p class="soft">3 passos e pronto. Ninguém vê quem tirou quem, nem você.</p>
   <form id="cf">
-  <section class="card"><h2>O evento</h2>
+  <section class="card"><h2><span class="num">1</span> O evento</h2>
     <label for="t">Título</label><input id="t" required placeholder="Ex.: Natal da Família Silva">
     <div class="grid2"><div><label for="d">Data</label><input id="d" type="date"></div><div><label for="h">Horário</label><input id="h" placeholder="21h"></div></div>
     <label for="p">Local</label><input id="p" placeholder="Endereço ou nome do lugar">
-    <label for="v">Valor do presente (R$)</label><input id="v" inputmode="numeric" placeholder="50">
-  </section>
-  <section class="card"><h2>Participantes</h2><p class="soft small" style="margin:6px 0 0">Criança sem celular? Marque e escolha quem recebe o link e compra o presente por ela.</p><div id="ppl"></div>
+    <label for="v">Valor do presente (R$)</label><input id="v" inputmode="numeric" placeholder="50"></section>
+  <section class="card"><h2><span class="num">2</span> Participantes <span class="soft small" id="pc" style="font-family:Inter"></span></h2><p class="soft small" style="margin:6px 0 0">Criança sem celular? Marque “Criança” e escolha quem recebe o link e compra o presente por ela.</p><div id="ppl"></div>
     <button type="button" class="btn alt" id="add" style="margin-top:12px">+ Adicionar pessoa</button></section>
-  <section class="card"><h2>Pares fixos <span class="soft small" style="font-family:Inter">(opcional)</span></h2><p class="soft small" style="margin:6px 0 0">Ex.: alguém que já comprou o presente e precisa continuar com a mesma pessoa.</p><div id="fx"></div>
+  <section class="card"><h2><span class="num">3</span> Pares fixos <span class="soft small" style="font-family:Inter">(opcional)</span></h2><p class="soft small" style="margin:6px 0 0">Ex.: alguém que já comprou o presente e precisa continuar com a mesma pessoa.</p><div id="fx"></div>
     <button type="button" class="btn alt" id="addf" style="margin-top:12px">+ Adicionar par fixo</button></section>
-  <button class="btn full" style="margin-top:24px" id="go">Sortear e gerar links</button>
-  </form>`;
+  <button class="btn full big" style="margin-top:24px" id="go">Sortear e gerar links</button></form>`;
   const names = () => people.map((p) => p.n.trim()).filter(Boolean);
   const renderP = () => {
-    const ns = names();
+    const ns = names(); $('#pc').textContent = ns.length ? `· ${ns.length}` : '';
     $('#ppl').innerHTML = people.map((p, i) => `<div class="person"><input aria-label="Nome ${i + 1}" data-n="${i}" value="${esc(p.n)}" placeholder="Nome"><label class="chk"><input type="checkbox" data-k="${i}" ${p.kid ? 'checked' : ''}> Criança</label><button type="button" class="x" data-del="${i}" aria-label="Remover">×</button>
       ${p.kid ? `<div class="kid"><span class="soft small">Responsável:</span><select data-r="${i}"><option value="">Escolha…</option>${ns.filter((x) => x !== p.n.trim()).map((x) => `<option ${x === p.resp ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>` : ''}</div>`).join('');
   };
@@ -223,72 +319,118 @@ function pageCreate() {
   renderP(); renderF();
   $('#ppl').addEventListener('input', (e) => { const i = e.target.dataset.n; if (i != null) people[i].n = e.target.value; });
   $('#ppl').addEventListener('change', (e) => { const d = e.target.dataset; if (d.n != null) { renderP(); renderF(); } if (d.k != null) { people[d.k].kid = e.target.checked; renderP(); } if (d.r != null) people[d.r].resp = e.target.value; });
+  $('#ppl').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.n != null) { e.preventDefault(); people.push({ n: '' }); renderP(); renderF(); $(`[data-n="${people.length - 1}"]`).focus(); } });
   $('#ppl').addEventListener('click', (e) => { const d = e.target.closest('[data-del]'); if (d) { people.splice(d.dataset.del, 1); renderP(); renderF(); } });
-  $('#add').addEventListener('click', () => { people.push({ n: '' }); renderP(); $('#ppl').querySelector(`[data-n="${people.length - 1}"]`).focus(); });
+  $('#add').addEventListener('click', () => { people.push({ n: '' }); renderP(); $(`[data-n="${people.length - 1}"]`).focus(); });
   $('#addf').addEventListener('click', () => { fixed.push({}); renderF(); });
   $('#fx').addEventListener('change', (e) => { const d = e.target.dataset; if (d.fa != null) fixed[d.fa].a = e.target.value; if (d.fb != null) fixed[d.fb].b = e.target.value; });
   $('#fx').addEventListener('click', (e) => { const d = e.target.closest('[data-fdel]'); if (d) { fixed.splice(d.dataset.fdel, 1); renderF(); } });
 
   $('#cf').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const list = people.map((p) => ({ n: p.n.trim(), resp: p.kid ? p.resp : '' })).filter((p) => p.n);
+    const list = people.map((p) => ({ n: p.n.trim(), kid: !!p.kid, resp: p.kid ? (p.resp || '') : '' })).filter((p) => p.n);
     const ns = list.map((p) => p.n);
     if (ns.length < 3) return toast('Precisa de pelo menos 3 pessoas');
     if (new Set(ns).size !== ns.length) return toast('Tem nome repetido');
-    if (ns.some((n) => n.includes('/') || n.includes('|'))) return toast('Nome não pode ter / ou |');
-    if (list.some((p) => p.resp === undefined || (p.resp && !ns.includes(p.resp)))) return toast('Escolha o responsável de cada criança');
-    const fx = {}; for (const f of fixed) { if (!f.a || !f.b) continue; if (f.a === f.b) return toast('Par fixo com a mesma pessoa'); fx[f.a] = f.b; }
-    const res = draw(list, fx);
-    if (!res) return toast('Não dá pra sortear com essas regras');
+    if (ns.some((n) => /[\/|]/.test(n))) return toast('Nome não pode ter / ou |');
+    if (list.some((p) => p.kid && !ns.includes(p.resp))) return toast('Escolha o responsável de cada criança');
+    const fx = {}; for (const f of fixed) { if (!f.a || !f.b) continue; if (f.a === f.b) return toast('Par fixo com a mesma pessoa'); if (fx[f.a]) return toast(`${f.a} está em dois pares fixos`); fx[f.a] = f.b; }
+    const res = draw(list, fx); if (!res) return toast('Não dá pra sortear com essas regras');
     const btn = $('#go'); btn.disabled = true; btn.textContent = 'Sorteando…';
-    const title = $('#t').value.trim();
-    const g = randId(10), a = randId(20);
+    const title = $('#t').value.trim(); const g = randId(10);
     const msgs = list.map((p) => {
-      const kid = !!p.resp; const code = encodeResult(`${p.n}|${res[p.n]}${kid ? '|kid' : ''}`);
-      const url = `${BASE}?g=${g}#${code}`;
-      const text = kid ? `Oi ${p.resp}! Esse é o amigo secreto de ${p.n} 🎁 Toca no link pra descobrir quem foi sorteado (não deixa ver antes, hein!):`
+      const code = encodeResult(`${p.n}|${res[p.n]}${p.kid ? '|kid' : ''}`); const url = `${BASE}?g=${g}#${code}`;
+      const text = p.kid ? `Oi ${p.resp}! Esse é o amigo secreto de ${p.n} 🎁 Toca no link pra descobrir quem foi sorteado (não deixa ver antes, hein!):`
         : `Oi ${p.n}! Chegou seu amigo secreto ${title} 🎁 Toca no link pra descobrir quem você tirou. Não conta pra ninguém!`;
-      return { to: kid ? `${p.resp} (por ${p.n})` : p.n, text, url };
+      return { to: p.kid ? `${p.resp} (por ${p.n})` : p.n, text, url };
     });
     try {
-      await fb();
-      await F.setDoc(F.doc(db, 'groups', g), { title, date: $('#d').value, time: $('#h').value.trim(), place: $('#p').value.trim(), value: $('#v').value.trim(), names: ns, createdAt: F.serverTimestamp() });
-      await F.setDoc(F.doc(db, 'admin', a), { g, title, msgs, sent: {}, createdAt: F.serverTimestamp() });
-      location.href = `?admin=${a}`;
-    } catch (err) { toast('Não deu pra salvar, tenta de novo'); btn.disabled = false; btn.textContent = 'Sortear e gerar links'; }
+      const batch = F.writeBatch(db);
+      batch.set(F.doc(db, 'groups', g), { title, date: $('#d').value, time: $('#h').value.trim(), place: $('#p').value.trim(), value: $('#v').value.trim(), names: ns, createdAt: F.serverTimestamp() });
+      batch.set(F.doc(db, 'orgs', g), { ownerEmail: myEmail(), title, msgs, sent: {}, createdAt: F.serverTimestamp() });
+      await batch.commit(); location.href = `?p=org&g=${g}`;
+    } catch (err) { console.error(err); toast('Não deu pra salvar, tenta de novo'); btn.disabled = false; btn.textContent = 'Sortear e gerar links'; }
   });
 }
 
+// Link de organizador antigo (antes do login): permite trazer pro perfil
+async function pageLegacyAdmin(aid) {
+  const s = await F.getDoc(F.doc(db, 'admin', aid)); if (!s.exists()) return fail('Não encontrei esse link de organizador.');
+  const a = s.data();
+  const mine = store.get('as-mine', []).filter((x) => x.a !== aid); mine.unshift({ a: aid, t: a.title }); store.set('as-mine', mine);
+  const here = `?admin=${encodeURIComponent(aid)}`;
+  app.innerHTML = `${backLink('?p=org', 'Área do organizador')}<h1>${titleHTML(a.title)}</h1>
+  <section class="card"><h2>Trazer pro seu perfil</h2><p class="soft">Este sorteio foi criado antes do login. Traga ele pro seu perfil de organizador, com os mesmos links e marcações.</p>
+  ${user ? `<button class="btn full" id="claim">Trazer pro perfil de ${esc(user.email)}</button>` : ''}</section>${user ? '' : loginCard()}`;
+  if (!user) { bindLogin(here); return; }
+  $('#claim').addEventListener('click', async () => {
+    try {
+      let exists = false; try { exists = (await F.getDoc(F.doc(db, 'orgs', a.g))).exists(); } catch { exists = false; }
+      if (!exists) await F.setDoc(F.doc(db, 'orgs', a.g), { ownerEmail: myEmail(), title: a.title, msgs: a.msgs, sent: a.sent || {}, createdAt: F.serverTimestamp(), legacyAdmin: aid });
+      store.set('as-mine', store.get('as-mine', []).filter((x) => x.a !== aid));
+      location.href = `?p=org&g=${encodeURIComponent(a.g)}`;
+    } catch (err) { console.error(err); toast('Esse sorteio já está no perfil de outra pessoa'); }
+  });
+}
+
+// ---------- Desenvolvedor ----------
+async function pageDev() {
+  if (!user) { app.innerHTML = `${backLink('./', 'Início')}<h1>Área do <em>desenvolvedor</em></h1>${devLoginCard()}`; bindDevLogin(); return; }
+  if (!isDev()) return fail(`A área do desenvolvedor é só pro criador do projeto. Você entrou como ${user.email}.`);
+  if (!user.emailVerified) return fail('Confirme seu e-mail pelo link que enviamos e entre de novo.');
+  const [gs, os, ad] = await Promise.all([F.getDocs(F.collection(db, 'groups')), F.getDocs(F.collection(db, 'orgs')), F.getDocs(F.collection(db, 'admin'))]);
+  const orgs = {}; os.forEach((d) => (orgs[d.id] = d.data()));
+  const legacy = {}; ad.forEach((d) => (legacy[d.data().g] = d.id));
+  const rows = []; gs.forEach((d) => rows.push({ id: d.id, ...d.data() }));
+  rows.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+  const counts = await Promise.all(rows.map((r) => F.getDocs(F.collection(db, 'groups', r.id, 'wishes')).then((s) => { let n = 0; s.forEach((d) => { if (hasWish(d.data())) n++; }); return n; })));
+  const owners = new Set(Object.values(orgs).map((o) => o.ownerEmail));
+  const totalP = rows.reduce((a, r) => a + r.names.length, 0);
+  app.innerHTML = `${backLink('./', 'Início')}<h1>Painel do <em>desenvolvedor</em></h1>${userBox()}
+  <div class="stats"><div><b>${rows.length}</b><small>amigos secretos</small></div><div><b>${owners.size}</b><small>organizadores</small></div><div><b>${totalP}</b><small>participantes</small></div><div><b>${counts.reduce((a, b) => a + b, 0)}</b><small>listas de presentes</small></div></div>
+  ${rows.map((r, i) => { const o = orgs[r.id]; const sent = o ? Object.values(o.sent || {}).filter(Boolean).length : 0; return `<section class="card"><div class="wh"><h2>${esc(r.title)}</h2><span class="chip">${r.names.length} pessoas</span></div>
+    <p class="soft small" style="margin:6px 0 0">${info(r) || 'Sem data'} · organizador: ${o ? esc(o.ownerEmail) : legacy[r.id] ? 'link antigo (sem login)' : '—'}</p>
+    <p class="soft small" style="margin:4px 0 0">${o ? `${sent}/${o.msgs.length} links enviados · ` : ''}${counts[i]}/${r.names.length} listas de presentes</p>
+    <div class="row" style="margin-top:12px">${o ? `<a class="btn" href="?p=org&g=${encodeURIComponent(r.id)}">Abrir como organizador</a>` : legacy[r.id] ? `<a class="btn" href="?admin=${encodeURIComponent(legacy[r.id])}">Abrir link antigo</a>` : ''}<a class="btn alt" href="?g=${encodeURIComponent(r.id)}&aba=lista">Página pública</a></div></section>`; }).join('') || '<section class="card"><p class="soft" style="margin:0">Nenhum amigo secreto ainda.</p></section>'}`;
+  bindLogout();
+}
+
+// ---------- Importação (sorteios antigos) ----------
 function pageImport() {
-  app.innerHTML = `<h1>Importar sorteio</h1><p class="soft">Cole aqui os dados de um sorteio já feito. Os links continuam os mesmos.</p>
+  app.innerHTML = `${backLink('?p=org', 'Área do organizador')}<h1>Importar sorteio</h1><p class="soft">Cole aqui os dados de um sorteio já feito. Os links continuam os mesmos.</p>
   <section class="card"><label for="j">Dados</label><textarea id="j" rows="8"></textarea><button class="btn full" id="imp" style="margin-top:14px">Importar</button></section>`;
   $('#imp').addEventListener('click', async () => {
     let d; try { d = JSON.parse($('#j').value); } catch { return toast('Dados inválidos'); }
-    const a = randId(20);
+    if (!user) return toast('Entre como organizador primeiro');
     try {
-      await fb();
-      await F.setDoc(F.doc(db, 'groups', d.g), { title: d.title, date: d.date || '', time: d.time || '', place: d.place || '', value: d.value || '', names: d.names, createdAt: F.serverTimestamp() });
-      await F.setDoc(F.doc(db, 'admin', a), { g: d.g, title: d.title, msgs: d.msgs, sent: d.sent || {}, createdAt: F.serverTimestamp() });
-      location.href = `?admin=${a}`;
-    } catch (err) { toast('Não deu pra importar (talvez já tenha sido importado)'); }
+      const batch = F.writeBatch(db);
+      batch.set(F.doc(db, 'groups', d.g), { title: d.title, date: d.date || '', time: d.time || '', place: d.place || '', value: d.value || '', names: d.names, createdAt: F.serverTimestamp() });
+      batch.set(F.doc(db, 'orgs', d.g), { ownerEmail: myEmail(), title: d.title, msgs: d.msgs, sent: d.sent || {}, createdAt: F.serverTimestamp() });
+      await batch.commit(); location.href = `?p=org&g=${encodeURIComponent(d.g)}`;
+    } catch { toast('Não deu pra importar (talvez já tenha sido importado)'); }
   });
 }
 
 // ---------- Roteamento ----------
 (async () => {
   try {
-    if (!firebaseConfig && (params.has('g') || params.has('admin') || params.has('criar') || params.has('importar'))) {
-      app.innerHTML = `<h1>Quase pronto</h1><p class="soft">Esta página ainda está sendo configurada.</p>`; return;
-    }
-    const code = location.hash.slice(1);
-    if (params.has('admin')) await pageAdmin(params.get('admin'), params.get('aba'));
-    else if (params.has('g') && code) await pageReveal(params.get('g'), code);
-    else if (params.has('g')) await pageGroup(params.get('g'), params.get('aba'));
-    else if (params.has('criar')) pageCreate();
-    else if (params.has('importar')) pageImport();
-    else await pageHome();
+    await fb();
+    if (Q.has('login')) return finishEmailLogin();
+    const next = store.get('as-next', null);
+    if (next && user && !Q.toString()) { store.set('as-next', null); return location.replace(next); }
+    const code = location.hash.slice(1); const p = Q.get('p'); const aba = Q.get('aba');
+    if (Q.has('admin')) await pageLegacyAdmin(Q.get('admin'));
+    else if (Q.has('g') && p === 'org') await pageOrgGroup(Q.get('g'), aba);
+    else if (Q.has('g') && code) await pageReveal(Q.get('g'), code, aba);
+    else if (Q.has('g')) await pageGroup(Q.get('g'), aba);
+    else if (p === 'org' && Q.has('novo')) pageCreate();
+    else if (p === 'org') await pageOrgHome();
+    else if (p === 'dev') await pageDev();
+    else if (p === 'part') pagePartInfo();
+    else if (Q.has('importar')) pageImport();
+    else pageHome();
   } catch (err) {
-    app.innerHTML = `<h1>Ops</h1><p class="soft">Algo deu errado ao carregar. Atualize a página.</p>`;
     console.error(err);
+    app.innerHTML = `<h1>Ops</h1><p class="soft">Algo deu errado ao carregar. Atualize a página.</p><p class="soft small">${esc(err.code || err.message || '')}</p>`;
   }
 })();
