@@ -386,7 +386,11 @@ async function pageLegacyAdmin(aid) {
       if (!exists) await F.setDoc(F.doc(db, 'orgs', a.g), { ownerUid: user.uid, ownerEmail: myEmail(), title: a.title, msgs: a.msgs, sent: a.sent || {}, createdAt: F.serverTimestamp(), legacyAdmin: aid });
       store.set('as-mine', store.get('as-mine', []).filter((x) => x.a !== aid));
       location.href = `?p=org&g=${encodeURIComponent(a.g)}`;
-    } catch (err) { console.error(err); toast('Esse sorteio já está no perfil de outra pessoa'); }
+    } catch (err) {
+      console.error(err);
+      let taken = false; try { taken = !(await F.getDoc(F.doc(db, 'orgs', a.g))).exists(); } catch { taken = true; }
+      toast(err.code === 'permission-denied' ? 'O Firebase recusou: confira se as regras novas foram publicadas e o login Anônimo está ativo' : 'Não deu pra trazer: ' + (err.code || 'erro'));
+    }
   });
 }
 
