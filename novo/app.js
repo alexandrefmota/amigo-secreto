@@ -330,10 +330,6 @@ async function pageOrgGroup(gid, aba) {
   };
   app.addEventListener('click', (e) => { const b = e.target.closest('[data-copy]'); if (b) { const m = o.msgs[b.dataset.copy]; copy(m.text + '\n' + m.url, 'Mensagem copiada!'); if (!sent[b.dataset.copy]) setSent(b.dataset.copy, true); } });
   $('#copyGroup').addEventListener('click', () => copy(groupMsg));
-  app.addEventListener('click', (e) => {
-    const l = e.target.closest('[data-open]'); if (!l) return;
-    if (!l.dataset.ok) { e.preventDefault(); l.dataset.ok = 1; l.textContent = 'Tocar de novo'; toast('Abrir o link mostra quem a pessoa tirou'); setTimeout(() => { delete l.dataset.ok; l.textContent = 'Abrir link'; }, 4000); }
-  });
   app.addEventListener('change', (e) => { const c = e.target.closest('[data-sent]'); if (c) setSent(c.dataset.sent, c.checked); });
 }
 
