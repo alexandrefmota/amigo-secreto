@@ -1,7 +1,8 @@
 import { firebaseConfig } from './config.js';
 
-const DEV_EMAIL = 'alexandremota96@gmail.com';
+// Quem é desenvolvedor é decidido pelas regras do Firestore (só o dev consegue listar tudo).
 const FB = '10.12.2';
+let devFlag = false;
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
@@ -70,15 +71,19 @@ async function fb() {
   const fa = initializeApp(firebaseConfig);
   F = fs; A = au; db = fs.getFirestore(fa); auth = au.getAuth(fa);
   await new Promise((res) => { const off = au.onAuthStateChanged(auth, (u) => { user = u; off(); res(); }); });
+  if (user && !user.isAnonymous && user.emailVerified) { try { await fs.getDocs(fs.query(fs.collection(db, 'groups'), fs.limit(1))); devFlag = true; } catch { devFlag = false; } }
   return db;
 }
 const myEmail = () => (user?.email || store.get('as-email', '') || '').toLowerCase();
 const verified = () => !!user && !user.isAnonymous && !!user.emailVerified;
-const isDev = () => verified() && user.email.toLowerCase() === DEV_EMAIL;
+const isDev = () => verified() && devFlag;
 const ownsOrg = (o) => !!user && (o.ownerUid === user.uid || (verified() && o.ownerEmail === user.email.toLowerCase()));
 const getGroup = async (g) => { await fb(); const s = await F.getDoc(F.doc(db, 'groups', g)); return s.exists() ? s.data() : null; };
 const getWishes = async (g) => { await fb(); const s = await F.getDocs(F.collection(db, 'groups', g, 'wishes')); const o = {}; s.forEach((d) => (o[d.id] = d.data())); return o; };
 const hasWish = (w) => !!w?.items?.some(Boolean);
+const emailKey = async (e) => hexOf(new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(String(e).trim().toLowerCase()))));
+const indexRef = async (e) => F.doc(db, 'owners', await emailKey(e));
+async function addToIndex(email, gid) { if (!email) return; await F.setDoc(await indexRef(email), { email: email.toLowerCase(), gids: F.arrayUnion(gid) }, { merge: true }); }
 
 // ---------- Pedaços de interface ----------
 const fmtDate = (d) => { if (!d) return ''; const [, m, dd] = d.split('-'); return `${dd}/${m}`; };
@@ -87,10 +92,8 @@ const titleHTML = (t) => { const i = String(t).lastIndexOf(' '); return i > 0 ? 
 const tabs = (items, active) => `<nav class="tabs" aria-label="Menu">${items.map(([id, label, href]) => `<a href="${href}" ${id === active ? 'aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
 const backLink = (href, label) => `<a class="back" href="${href}">${ICON.back}${esc(label)}</a>`;
 const bar = (n, total) => `<div class="bar" role="progressbar" aria-valuenow="${n}" aria-valuemax="${total}"><i style="width:${total ? (n / total) * 100 : 0}%"></i></div>`;
-const userBox = () => user ? `<div class="userbox"><span>${esc(myEmail() || 'Organizador')}${isDev() ? ' · <b>dev</b>' : ''}</span><button class="link" id="logout">Sair</button></div>` : '';
-const bindLogout = () => { const b = $('#logout'); if (b) b.addEventListener('click', async () => {
-  if (user?.isAnonymous && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tocar de novo pra sair'; toast('Antes de sair, use “Acessar de outro aparelho” pra não perder seus sorteios'); return; }
-  await A.signOut(auth); store.set('as-email', ''); location.href = './'; }); };
+const userBox = () => (user && (!user.isAnonymous || myEmail())) ? `<div class="userbox"><span>${esc(myEmail() || 'Organizador')}${isDev() ? ' · <b>dev</b>' : ''}</span><button class="link" id="logout">Sair</button></div>` : '';
+const bindLogout = () => { const b = $('#logout'); if (b) b.addEventListener('click', async () => { if (user?.isAnonymous) store.set('as-email', ''); else await A.signOut(auth); location.href = './'; }); };
 const fail = (t) => { app.innerHTML = `<h1>Ops</h1><p class="soft">${esc(t)}</p><a class="btn alt" href="./">Página inicial</a>`; };
 
 function wishList(group, wishes, only) {
@@ -117,34 +120,27 @@ function loginCard(intro) {
   return `<section class="card">${intro || ''}
     <form id="mailf"><label for="mail">Seu e-mail</label><input id="mail" type="email" inputmode="email" autocomplete="email" required placeholder="voce@email.com" value="${esc(store.get('as-email', ''))}">
     <button class="btn full big" style="margin-top:14px">Continuar</button></form>
-    <p class="soft small fine">Já organizou em outro aparelho? <button type="button" class="link inline" id="sendlink">Receber link de acesso no e-mail</button> ou <button type="button" class="link inline" id="gbtn">entrar com Google</button>.</p></section>`;
+    <p class="soft small" style="margin:12px 0 0">Use sempre o mesmo e-mail: é com ele que você encontra seus amigos secretos em qualquer aparelho.</p></section>`;
 }
 async function sendAccessLink(email, next) {
   await fb(); store.set('as-email', email); store.set('as-next', next);
   await A.sendSignInLinkToEmail(auth, email, { url: `${BASE}?login=1`, handleCodeInApp: true });
 }
 function bindLogin(next) {
-  const mail = () => $('#mail').value.trim().toLowerCase();
   $('#mailf').addEventListener('submit', async (e) => {
-    e.preventDefault(); const email = mail(); if (!email) return;
+    e.preventDefault(); const email = $('#mail').value.trim().toLowerCase(); if (!/.+@.+\..+/.test(email)) return toast('Confira o e-mail');
     const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Entrando…';
-    try { await fb(); if (!user) await A.signInAnonymously(auth); store.set('as-email', email); location.href = next; }
-    catch (err) { console.error(err); toast('Não deu pra entrar, tenta de novo'); b.disabled = false; b.textContent = 'Continuar'; }
-  });
-  $('#sendlink').addEventListener('click', async () => {
-    const email = mail(); if (!/.+@.+\..+/.test(email)) { $('#mail').focus(); return toast('Digite seu e-mail acima'); }
-    try { await sendAccessLink(email, next === '?p=org&novo=1' ? '?p=org' : next); $('#mailf').closest('.card').innerHTML = `<div class="note"><b>Link enviado para ${esc(email)}.</b><br>Abra seu e-mail e toque no link. Se não chegar em 1 minuto, olhe o spam.</div>`; }
-    catch (err) { console.error(err); toast('Não deu pra enviar o link'); }
-  });
-  $('#gbtn').addEventListener('click', async () => {
-    await fb(); const p = new A.GoogleAuthProvider();
-    try { await A.signInWithPopup(auth, p); location.href = next === '?p=org&novo=1' ? '?p=org' : next; }
-    catch (e) { if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') { store.set('as-next', next); A.signInWithRedirect(auth, p); } else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') toast('Não deu pra entrar com Google'); }
+    try {
+      await fb(); if (!user) await A.signInAnonymously(auth); store.set('as-email', email);
+      let dest = next;
+      if (next === '?p=org&novo=1') { try { const ix = await F.getDoc(await indexRef(email)); if (ix.exists() && (ix.data().gids || []).length) dest = '?p=org'; } catch {} }
+      location.href = dest;
+    } catch (err) { console.error(err); toast('Não deu pra entrar, tenta de novo'); b.disabled = false; b.textContent = 'Continuar'; }
   });
 }
 function devLoginCard() {
   return `<section class="card"><button class="btn full google" id="gbtn">${GLOGO}Entrar com Google</button><div class="or"><span>ou</span></div>
-    <form id="pwf"><label for="mail">E-mail</label><input id="mail" type="email" autocomplete="username" value="${DEV_EMAIL}" required>
+    <form id="pwf"><label for="mail">E-mail</label><input id="mail" type="email" autocomplete="username" required>
     <label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required minlength="6">
     <button class="btn alt full" style="margin-top:12px">Entrar</button>
     <button type="button" class="link" id="mkpw" style="margin-top:10px">Primeira vez? Criar senha</button></form></section>`;
@@ -154,7 +150,6 @@ function bindDevLogin() {
   $('#pwf').addEventListener('submit', async (e) => { e.preventDefault(); await fb(); try { await A.signInWithEmailAndPassword(auth, $('#mail').value.trim(), $('#pw').value); location.href = '?p=dev'; } catch { toast('E-mail ou senha incorretos'); } });
   $('#mkpw').addEventListener('click', async () => {
     await fb(); const email = $('#mail').value.trim().toLowerCase(), pw = $('#pw').value;
-    if (email !== DEV_EMAIL) return toast('Só o e-mail do desenvolvedor');
     if (pw.length < 6) return toast('A senha precisa ter 6 caracteres ou mais');
     try { const c = await A.createUserWithEmailAndPassword(auth, email, pw); await A.sendEmailVerification(c.user); app.innerHTML = `<h1>Confirme seu e-mail</h1><p class="soft">Mandamos um link de confirmação pra ${esc(email)}. Toque nele e depois volte aqui pra entrar com a senha.</p><a class="btn" href="?p=dev">Voltar</a>`; }
     catch (err) { toast(err.code === 'auth/email-already-in-use' ? 'Esse e-mail já tem conta: entre com Google ou com a senha' : 'Não deu pra criar a senha'); }
@@ -260,13 +255,17 @@ const howTo = () => `<section class="card"><h2>Como funciona</h2><ol class="step
     <li><b>Mande os links</b> no privado de cada um pelo WhatsApp. Cada pessoa revela o seu, sem login, e cadastra os presentes.</li></ol></section>`;
 
 async function pageOrgHome() {
-  if (!user) {
+  if (!user || (user.isAnonymous && !myEmail())) {
     app.innerHTML = `${backLink('./', 'Início')}<h1>Área do <em>organizador</em></h1><p class="soft">Digite seu e-mail e já comece a criar. Sem senha.</p>${Q.has('como') ? howTo() : ''}${loginCard()}${Q.has('como') ? '' : howTo()}`;
     bindLogin('?p=org&novo=1'); return;
   }
   const qs = [F.getDocs(F.query(F.collection(db, 'orgs'), F.where('ownerUid', '==', user.uid)))];
   if (verified()) qs.push(F.getDocs(F.query(F.collection(db, 'orgs'), F.where('ownerEmail', '==', user.email.toLowerCase()))));
-  const seen = {}; (await Promise.all(qs)).forEach((snap) => snap.forEach((d) => (seen[d.id] = { id: d.id, ...d.data() })));
+  const seen = {}; (await Promise.all(qs.map((q) => q.catch(() => null)))).forEach((snap) => snap && snap.forEach((d) => (seen[d.id] = { id: d.id, ...d.data() })));
+  let gids = []; try { const ix = await F.getDoc(await indexRef(myEmail())); if (ix.exists()) gids = ix.data().gids || []; } catch {}
+  await Promise.all(gids.filter((g) => !seen[g]).map(async (g) => { try { const d = await F.getDoc(F.doc(db, 'orgs', g)); if (d.exists()) seen[g] = { id: g, ...d.data() }; } catch {} }));
+  if (user.isAnonymous) Object.keys(seen).forEach((g) => { if (seen[g].ownerEmail !== myEmail()) delete seen[g]; });
+  Object.keys(seen).filter((g) => !gids.includes(g)).forEach((g) => addToIndex(myEmail(), g).catch(() => {}));
   const list = Object.values(seen);
   list.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
   const legacy = store.get('as-mine', []).filter((x) => !list.some((o) => o.title === x.t));
@@ -275,16 +274,13 @@ async function pageOrgHome() {
   ${list.length ? list.map((o) => `<a class="card item" href="?p=org&g=${encodeURIComponent(o.id)}"><span><b>${esc(o.title)}</b><small>${o.msgs.length} participantes · ${Object.values(o.sent || {}).filter(Boolean).length} links enviados</small></span><span aria-hidden="true">›</span></a>`).join('')
     : `<section class="card"><p class="soft" style="margin:0">Você ainda não tem nenhum amigo secreto. Toque em <b>Criar</b> pra começar.</p></section>`}
   ${legacy.length ? `<section class="card"><h2>Sorteios deste aparelho</h2><p class="soft small" style="margin:6px 0 0">Criados antes do login. Abra e toque em “Trazer pro meu perfil”.</p><ul class="list">${legacy.map((x) => `<li><a href="?admin=${encodeURIComponent(x.a)}">${esc(x.t)}</a></li>`).join('')}</ul></section>` : ''}
-  ${list.length ? '' : howTo()}${keepAccess()}`;
-  bindLogout(); bindKeep();
+  ${list.length ? '' : howTo()}`;
+  bindLogout();
 }
-const keepAccess = () => user?.isAnonymous ? `<section class="card"><h3>Acessar de outro aparelho</h3><p class="soft small" style="margin:6px 0 10px">Seus sorteios ficam guardados neste aparelho. Pra abrir no computador ou em outro celular, confirme seu e-mail uma vez.</p><button class="btn alt" id="keep">Mandar link pra ${esc(myEmail())}</button></section>` : '';
-function bindKeep() { const b = $('#keep'); if (b) b.addEventListener('click', async () => { try { await sendAccessLink(myEmail(), location.search || '?p=org'); b.outerHTML = `<div class="note">Link enviado pra ${esc(myEmail())}. Toque nele no aparelho que quiser usar.</div>`; } catch { toast('Não deu pra enviar'); } }); }
-
 async function pageOrgGroup(gid, aba) {
-  if (!user) { app.innerHTML = `<h1>Entrar</h1>${loginCard()}`; bindLogin(location.search); return; }
+  if (!user || (user.isAnonymous && !myEmail())) { app.innerHTML = `${backLink('./', 'Início')}<h1>Entrar</h1>${loginCard()}`; bindLogin(location.search); return; }
   let o = null; try { const s = await F.getDoc(F.doc(db, 'orgs', gid)); o = s.exists() ? s.data() : null; } catch {}
-  if (!o) return fail('Esse amigo secreto não está neste aparelho. Entre pela área do organizador com “Receber link de acesso no e-mail”.');
+  if (!o) return fail('Não encontrei esse amigo secreto.');
   const group = await getGroup(gid); const wishes = await getWishes(gid);
   const sent = o.sent || {}; const G = encodeURIComponent(gid);
   const done = group.names.filter((n) => hasWish(wishes[n])).length;
@@ -311,8 +307,7 @@ async function pageOrgGroup(gid, aba) {
   <section class="card"><h2>Mande no privado</h2><p class="soft small" style="margin:6px 0 0"><span id="cnt">${nSent}</span> de ${o.msgs.length} enviados</p><div id="pb">${bar(nSent, o.msgs.length)}</div>
   ${o.msgs.map((m, i) => `<div class="msg ${sent[i] ? 'done' : ''}"><b>Para: ${esc(m.to)}</b><p class="soft small" style="margin:4px 0 0">${esc(m.text)}</p>
     <div class="row" style="margin-top:10px"><button class="btn" data-copy="${i}">Copiar mensagem</button><label class="chk"><input type="checkbox" data-sent="${i}" ${sent[i] ? 'checked' : ''}> Enviado</label></div></div>`).join('')}</section>
-  <section class="card"><h2>Mensagem pro grupo <span class="soft small" style="font-family:Inter">(opcional)</span></h2><p class="msg small">${esc(groupMsg)}</p><button class="btn alt" id="copyGroup">Copiar mensagem do grupo</button></section>${keepAccess()}`;
-  bindKeep();
+  <section class="card"><h2>Mensagem pro grupo <span class="soft small" style="font-family:Inter">(opcional)</span></h2><p class="msg small">${esc(groupMsg)}</p><button class="btn alt" id="copyGroup">Copiar mensagem do grupo</button></section>`;
   const setSent = async (i, val) => {
     sent[i] = val; const c = app.querySelector(`[data-sent="${i}"]`); if (c) { c.checked = val; c.closest('.msg').classList.toggle('done', val); }
     const n = Object.values(sent).filter(Boolean).length; $('#cnt').textContent = n; $('#pb').innerHTML = bar(n, o.msgs.length);
@@ -324,7 +319,7 @@ async function pageOrgGroup(gid, aba) {
 }
 
 function pageCreate() {
-  if (!user) { app.innerHTML = `${backLink('./', 'Início')}<h1>Área do <em>organizador</em></h1>${loginCard()}`; bindLogin('?p=org&novo=1'); return; }
+  if (!user || (user.isAnonymous && !myEmail())) { app.innerHTML = `${backLink('./', 'Início')}<h1>Área do <em>organizador</em></h1>${loginCard()}`; bindLogin('?p=org&novo=1'); return; }
   const people = [{ n: '' }, { n: '' }, { n: '' }]; const fixed = [];
   app.innerHTML = `${backLink('?p=org', 'Meus amigos secretos')}<h1>Novo amigo <em>secreto</em></h1><p class="soft">3 passos e pronto. Ninguém vê quem tirou quem, nem você.</p>
   <form id="cf">
@@ -380,6 +375,7 @@ function pageCreate() {
       const batch = F.writeBatch(db);
       batch.set(F.doc(db, 'groups', g), { title, date: $('#d').value, time: $('#h').value.trim(), place: $('#p').value.trim(), value: $('#v').value.trim(), names: ns, createdAt: F.serverTimestamp() });
       batch.set(F.doc(db, 'orgs', g), { ownerUid: user.uid, ownerEmail: myEmail(), title, msgs, sent: {}, createdAt: F.serverTimestamp() });
+      batch.set(await indexRef(myEmail()), { email: myEmail(), gids: F.arrayUnion(g) }, { merge: true });
       await batch.commit(); location.href = `?p=org&g=${g}`;
     } catch (err) { console.error(err); toast('Não deu pra salvar, tenta de novo'); btn.disabled = false; btn.textContent = 'Sortear e gerar links'; }
   });
@@ -393,12 +389,13 @@ async function pageLegacyAdmin(aid) {
   const here = `?admin=${encodeURIComponent(aid)}`;
   app.innerHTML = `${backLink('?p=org', 'Área do organizador')}<h1>${titleHTML(a.title)}</h1>
   <section class="card"><h2>Trazer pro seu perfil</h2><p class="soft">Este sorteio foi criado antes do login. Traga ele pro seu perfil de organizador, com os mesmos links e marcações.</p>
-  ${user ? `<button class="btn full" id="claim">Trazer pro meu perfil (${esc(myEmail())})</button>` : ''}</section>${user ? '' : loginCard()}`;
-  if (!user) { bindLogin(here); return; }
+  ${user && myEmail() ? `<button class="btn full" id="claim">Trazer pro meu perfil (${esc(myEmail())})</button>` : ''}</section>${user && myEmail() ? '' : loginCard()}`;
+  if (!user || !myEmail()) { bindLogin(here); return; }
   $('#claim').addEventListener('click', async () => {
     try {
       let exists = false; try { exists = (await F.getDoc(F.doc(db, 'orgs', a.g))).exists(); } catch { exists = false; }
       if (!exists) await F.setDoc(F.doc(db, 'orgs', a.g), { ownerUid: user.uid, ownerEmail: myEmail(), title: a.title, msgs: a.msgs, sent: a.sent || {}, createdAt: F.serverTimestamp(), legacyAdmin: aid });
+      await addToIndex(myEmail(), a.g).catch(() => {});
       store.set('as-mine', store.get('as-mine', []).filter((x) => x.a !== aid));
       location.href = `?p=org&g=${encodeURIComponent(a.g)}`;
     } catch (err) {
