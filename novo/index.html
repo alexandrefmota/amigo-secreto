@@ -53,9 +53,10 @@ input,select,textarea{font:inherit;font-size:17px;width:100%;min-height:50px;pad
 .bow{position:absolute;left:50%;top:-6px;transform:translateX(-50%)}
 .pop{animation:pop .5s ease-out}@keyframes pop{from{transform:scale(.8);opacity:0}to{transform:none;opacity:1}}
 .tabs{display:flex;gap:6px;padding:6px;background:var(--card);border-radius:20px;position:fixed;z-index:20;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));width:min(664px,calc(100% - 20px));box-shadow:0 10px 30px -8px rgba(0,0,0,.45);border:1px solid var(--line)}
-.tabs a{flex:1;text-align:center;min-height:52px;line-height:1.2;display:flex;align-items:center;justify-content:center;padding:0 10px;border-radius:12px;text-decoration:none;color:var(--soft);font-weight:600;font-size:15px}
+.tabs a{flex:1;text-align:center;min-height:58px;line-height:1.15;display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;padding:6px 4px;border-radius:14px;text-decoration:none;color:var(--soft);font-weight:600;font-size:12.5px;transition:background .15s,color .15s}
+.tabs a svg{flex:none}.tabs a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .tabs a[aria-current]{background:var(--green);color:var(--bg)}
-.tabs a small{font-weight:500;opacity:.8;margin-left:4px}
+.tabs a small{font-weight:500;opacity:.85;margin-left:2px}
 .btn.big{min-height:60px;font-size:19px}
 .back{display:inline-flex;align-items:center;gap:6px;color:var(--soft);text-decoration:none;font-weight:600;font-size:15px;min-height:44px;margin-bottom:6px}
 .profiles{display:grid;gap:12px;margin-top:22px}

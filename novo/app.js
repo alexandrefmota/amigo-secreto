@@ -29,6 +29,19 @@ const ICON = {
   back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
 };
 
+const NI = (d) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const NAV = {
+  home: NI('<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>'),
+  list: NI('<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>'),
+  plus: NI('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'),
+  send: NI('<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>'),
+  edit: NI('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>'),
+  gift: NI('<rect x="3" y="9" width="18" height="12" rx="2"/><path d="M3 13h18M12 9v12"/><path d="M12 9c-1.5-3-5-3.5-5-1.2C7 9 9.5 9 12 9zM12 9c1.5-3 5-3.5 5-1.2C17 9 14.5 9 12 9z"/>'),
+  star: NI('<path d="M12 2v20M2 12h20M5 5l14 14M19 5L5 19"/>'),
+  user: NI('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'),
+  chart: NI('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+};
+
 // ---------- Codificação do resultado dentro do link ----------
 const te = new TextEncoder(), td = new TextDecoder();
 const hexOf = (u8) => Array.from(u8, (x) => x.toString(16).padStart(2, '0')).join('');
@@ -89,7 +102,9 @@ async function addToIndex(email, gid) { if (!email) return; await F.setDoc(await
 const fmtDate = (d) => { if (!d) return ''; const [, m, dd] = d.split('-'); return `${dd}/${m}`; };
 const info = (g) => [g.date && fmtDate(g.date), g.time && `às ${g.time}`, g.place].filter(Boolean).map(esc).join(' · ');
 const titleHTML = (t) => { const i = String(t).lastIndexOf(' '); return i > 0 ? `${esc(t.slice(0, i))} <em>${esc(t.slice(i + 1))}</em>` : esc(t); };
-const tabs = (items, active) => `<nav class="tabs" aria-label="Menu">${items.map(([id, label, href]) => `<a href="${href}" ${id === active ? 'aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
+const tabs = (items, active) => `<nav class="tabs" aria-label="Menu">${items.map(([id, label, href, icon]) => `<a href="${href}" ${id === active ? 'aria-current="page"' : ''}>${icon ? NAV[icon] : ''}<span>${label}</span></a>`).join('')}</nav>`;
+const orgNav = (active) => tabs([['home', 'Início', './', 'home'], ['sorteios', 'Meus sorteios', '?p=org', 'list'], ['criar', 'Criar', '?p=org&novo=1', 'plus']], active);
+const homeNav = (active) => tabs([['home', 'Início', './', 'home'], ['part', 'Participante', '?p=part', 'gift'], ['org', 'Organizador', '?p=org', 'star'], ['dev', 'Dev', '?p=dev', 'chart']], active);
 const backLink = (href, label) => `<a class="back" href="${href}">${ICON.back}${esc(label)}</a>`;
 const bar = (n, total) => `<div class="bar" role="progressbar" aria-valuenow="${n}" aria-valuemax="${total}"><i style="width:${total ? (n / total) * 100 : 0}%"></i></div>`;
 const userBox = () => (user && (!user.isAnonymous || myEmail())) ? `<div class="userbox"><span>${esc(myEmail() || 'Organizador')}${isDev() ? ' · <b>dev</b>' : ''}</span><button class="link" id="logout">Sair</button></div>` : '';
@@ -169,7 +184,7 @@ async function finishEmailLogin() {
 
 // ---------- Home: seleção de perfil ----------
 function pageHome() {
-  app.innerHTML = `<h1>Amigo <em>secreto</em></h1>
+  app.innerHTML = homeNav('home') + `<h1>Amigo <em>secreto</em></h1>
   <p class="soft">Sorteio, links pro WhatsApp e lista de presentes, tudo num lugar só. Como você quer entrar?</p>
   <div class="profiles">
     <a class="profile" href="?p=part"><span class="ic red">${ICON.gift}</span><span><b>Participante</b><small>Recebi um link de amigo secreto</small></span></a>
@@ -196,7 +211,7 @@ function bindInstall() {
 
 const organizeCTA = () => `<a class="card cta" href="?p=org&como=1"><span class="ic green">${ICON.star}</span><span><b>Quer organizar um amigo secreto?</b><small>Crie o seu em 2 minutos, de graça →</small></span></a>`;
 function pagePartInfo() {
-  app.innerHTML = `${backLink('./', 'Início')}<h1>Sou <em>participante</em></h1>
+  app.innerHTML = homeNav('part') + `${backLink('./', 'Início')}<h1>Sou <em>participante</em></h1>
   <section class="card"><ol class="steps"><li><b>Procure no WhatsApp</b> a mensagem do organizador com o seu link.</li><li><b>Toque no link.</b> Ele abre direto na tela de “Toque para revelar”, sem login.</li><li>Depois de revelar, aparecem os menus pra <b>cadastrar seus presentes</b> e <b>ver a lista</b> de todo mundo.</li></ol>
   <p class="soft small" style="margin:12px 0 0">Não recebeu? Peça pro organizador mandar de novo.</p></section>${organizeCTA()}`;
 }
@@ -208,7 +223,7 @@ async function pageReveal(gid, code, aba) {
   const key = 'as-rev-' + code.slice(-12); const revealed = store.get(key, false);
   const g = encodeURIComponent(gid); const h = '#' + code;
   const tab = revealed ? (aba || 'quem') : 'quem';
-  const menu = revealed ? tabs([['quem', 'Quem eu tirei', `?g=${g}${h}`], ['meus', res.kid ? 'Presentes' : 'Meus presentes', `?g=${g}&aba=meus${h}`], ['lista', 'Lista', `?g=${g}&aba=lista${h}`]], tab) : '';
+  const menu = revealed ? tabs([['quem', 'Quem eu tirei', `?g=${g}${h}`, 'star'], ['meus', res.kid ? 'Presentes' : 'Meus presentes', `?g=${g}&aba=meus${h}`, 'edit'], ['lista', 'Lista', `?g=${g}&aba=lista${h}`, 'gift']], tab) : '';
   const head = `<p class="soft center" style="margin:0">Oi, ${esc(res.g)}!</p><h1 class="center" style="font-size:clamp(30px,8vw,42px)">${titleHTML(group.title)}</h1>${menu}`;
 
   if (tab === 'meus') {
@@ -239,7 +254,7 @@ async function pageGroup(gid, aba) {
   const wishes = await getWishes(gid); const done = group.names.filter((n) => hasWish(wishes[n])).length;
   const g = encodeURIComponent(gid);
   const head = `<h1>${titleHTML(group.title)}</h1><p class="soft">${info(group)}${group.value ? ` · presente de até R$&nbsp;${esc(group.value)}` : ''}</p>
-  ${tabs([['meus', 'Cadastrar presentes', `?g=${g}`], ['lista', `Lista (${done})`, `?g=${g}&aba=lista`]], aba === 'lista' ? 'lista' : 'meus')}`;
+  ${tabs([['meus', 'Cadastrar', `?g=${g}`, 'edit'], ['lista', `Lista (${done})`, `?g=${g}&aba=lista`, 'gift']], aba === 'lista' ? 'lista' : 'meus')}`;
   if (aba === 'lista') { app.innerHTML = head + `<section class="card"><p class="soft small" style="margin:0">${done} de ${group.names.length} já colocaram</p>${bar(done, group.names.length)}${wishList(group, wishes)}</section>${organizeCTA()}`; return; }
   app.innerHTML = head + `<section class="card"><h2>Seus 3 presentes</h2><form id="wf"><label for="wn">Seu nome</label><select id="wn" required><option value="">Escolha…</option>${group.names.map((n) => `<option>${esc(n)}</option>`).join('')}</select>
     <div id="wfields">${wishFields('w')}</div><button class="btn full" style="margin-top:18px">Salvar presentes</button></form></section>${organizeCTA()}`;
@@ -256,7 +271,7 @@ const howTo = () => `<section class="card"><h2>Como funciona</h2><ol class="step
 
 async function pageOrgHome() {
   if (!user || (user.isAnonymous && !myEmail())) {
-    app.innerHTML = `${backLink('./', 'Início')}<h1>Área do <em>organizador</em></h1><p class="soft">Digite seu e-mail e já comece a criar. Sem senha.</p>${Q.has('como') ? howTo() : ''}${loginCard()}${Q.has('como') ? '' : howTo()}`;
+    app.innerHTML = homeNav('org') + `${backLink('./', 'Início')}<h1>Área do <em>organizador</em></h1><p class="soft">Digite seu e-mail e já comece a criar. Sem senha.</p>${Q.has('como') ? howTo() : ''}${loginCard()}${Q.has('como') ? '' : howTo()}`;
     bindLogin('?p=org&novo=1'); return;
   }
   const qs = [F.getDocs(F.query(F.collection(db, 'orgs'), F.where('ownerUid', '==', user.uid)))];
@@ -269,7 +284,7 @@ async function pageOrgHome() {
   const list = Object.values(seen);
   list.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
   const legacy = store.get('as-mine', []).filter((x) => !list.some((o) => o.title === x.t));
-  app.innerHTML = `${backLink('./', 'Início')}<h1>Meus amigos <em>secretos</em></h1>${userBox()}
+  app.innerHTML = orgNav('sorteios') + `${backLink('./', 'Início')}<h1>Meus amigos <em>secretos</em></h1>${userBox()}
   <a class="btn full big" href="?p=org&novo=1" style="margin-top:18px">+ Criar amigo secreto</a>
   ${list.length ? list.map((o) => `<a class="card item" href="?p=org&g=${encodeURIComponent(o.id)}"><span><b>${esc(o.title)}</b><small>${o.msgs.length} participantes · ${Object.values(o.sent || {}).filter(Boolean).length} links enviados</small></span><span aria-hidden="true">›</span></a>`).join('')
     : `<section class="card"><p class="soft" style="margin:0">Você ainda não tem nenhum amigo secreto. Toque em <b>Criar</b> pra começar.</p></section>`}
@@ -289,7 +304,7 @@ async function pageOrgGroup(gid, aba) {
   const viaDev = isDev() && !ownsOrg(o);
   const head = `${backLink(viaDev ? '?p=dev' : '?p=org', viaDev ? 'Painel dev' : 'Meus amigos secretos')}
   <h1>${titleHTML(o.title)}</h1><p class="soft">${info(group)}${group.value ? ` · até R$&nbsp;${esc(group.value)}` : ''}</p>
-  ${tabs([['envio', `Envio <small>${nSent}/${o.msgs.length}</small>`, `?p=org&g=${G}`], ['cadastro', 'Cadastro', `?p=org&g=${G}&aba=cadastro`], ['lista', `Presentes <small>${done}</small>`, `?p=org&g=${G}&aba=lista`]], tab)}`;
+  ${tabs([['back', viaDev ? 'Painel' : 'Sorteios', viaDev ? '?p=dev' : '?p=org', viaDev ? 'chart' : 'list'], ['envio', `Envio <small>${nSent}/${o.msgs.length}</small>`, `?p=org&g=${G}`, 'send'], ['cadastro', 'Cadastro', `?p=org&g=${G}&aba=cadastro`, 'edit'], ['lista', `Presentes <small>${done}</small>`, `?p=org&g=${G}&aba=lista`, 'gift']], tab)}`;
 
   if (tab === 'lista') {
     app.innerHTML = head + `<section class="card"><h2>Presentes por pessoa</h2><p class="soft small" style="margin:6px 0 0">${done} de ${group.names.length} já colocaram</p>${bar(done, group.names.length)}${wishList(group, wishes)}</section>`;
@@ -319,9 +334,9 @@ async function pageOrgGroup(gid, aba) {
 }
 
 function pageCreate() {
-  if (!user || (user.isAnonymous && !myEmail())) { app.innerHTML = `${backLink('./', 'Início')}<h1>Área do <em>organizador</em></h1>${loginCard()}`; bindLogin('?p=org&novo=1'); return; }
+  if (!user || (user.isAnonymous && !myEmail())) { app.innerHTML = homeNav('org') + `${backLink('./', 'Início')}<h1>Área do <em>organizador</em></h1>${loginCard()}`; bindLogin('?p=org&novo=1'); return; }
   const people = [{ n: '' }, { n: '' }, { n: '' }]; const fixed = [];
-  app.innerHTML = `${backLink('?p=org', 'Meus amigos secretos')}<h1>Novo amigo <em>secreto</em></h1><p class="soft">3 passos e pronto. Ninguém vê quem tirou quem, nem você.</p>
+  app.innerHTML = orgNav('criar') + `${backLink('?p=org', 'Meus amigos secretos')}<h1>Novo amigo <em>secreto</em></h1><p class="soft">3 passos e pronto. Ninguém vê quem tirou quem, nem você.</p>
   <form id="cf">
   <section class="card"><h2><span class="num">1</span> O evento</h2>
     <label for="t">Título</label><input id="t" required placeholder="Ex.: Natal da Família Silva">
@@ -408,8 +423,8 @@ async function pageLegacyAdmin(aid) {
 
 // ---------- Desenvolvedor ----------
 async function pageDev() {
-  if (!user) { app.innerHTML = `${backLink('./', 'Início')}<h1>Área do <em>desenvolvedor</em></h1>${devLoginCard()}`; bindDevLogin(); return; }
-  if (user.isAnonymous) { app.innerHTML = `${backLink('./', 'Início')}<h1>Área do <em>desenvolvedor</em></h1>${devLoginCard()}`; bindDevLogin(); return; }
+  if (!user) { app.innerHTML = homeNav('dev') + `${backLink('./', 'Início')}<h1>Área do <em>desenvolvedor</em></h1>${devLoginCard()}`; bindDevLogin(); return; }
+  if (user.isAnonymous) { app.innerHTML = homeNav('dev') + `${backLink('./', 'Início')}<h1>Área do <em>desenvolvedor</em></h1>${devLoginCard()}`; bindDevLogin(); return; }
   if (!user.emailVerified) return fail('Confirme seu e-mail pelo link que enviamos e entre de novo.');
   if (!isDev()) return fail(`A área do desenvolvedor é só pro criador do projeto. Você entrou como ${user.email}.`);
   const [gs, os, ad] = await Promise.all([F.getDocs(F.collection(db, 'groups')), F.getDocs(F.collection(db, 'orgs')), F.getDocs(F.collection(db, 'admin'))]);
@@ -420,7 +435,7 @@ async function pageDev() {
   const counts = await Promise.all(rows.map((r) => F.getDocs(F.collection(db, 'groups', r.id, 'wishes')).then((s) => { let n = 0; s.forEach((d) => { if (hasWish(d.data())) n++; }); return n; })));
   const owners = new Set(Object.values(orgs).map((o) => o.ownerEmail));
   const totalP = rows.reduce((a, r) => a + r.names.length, 0);
-  app.innerHTML = `${backLink('./', 'Início')}<h1>Painel do <em>desenvolvedor</em></h1>${userBox()}
+  app.innerHTML = homeNav('dev') + `${backLink('./', 'Início')}<h1>Painel do <em>desenvolvedor</em></h1>${userBox()}
   <div class="stats"><div><b>${rows.length}</b><small>amigos secretos</small></div><div><b>${owners.size}</b><small>organizadores</small></div><div><b>${totalP}</b><small>participantes</small></div><div><b>${counts.reduce((a, b) => a + b, 0)}</b><small>listas de presentes</small></div></div>
   ${rows.map((r, i) => { const o = orgs[r.id]; const sent = o ? Object.values(o.sent || {}).filter(Boolean).length : 0; return `<section class="card"><div class="wh"><h2>${esc(r.title)}</h2><span class="chip">${r.names.length} pessoas</span></div>
     <p class="soft small" style="margin:6px 0 0">${info(r) || 'Sem data'} · organizador: ${o ? esc(o.ownerEmail) : legacy[r.id] ? 'link antigo (sem login)' : '—'}</p>
