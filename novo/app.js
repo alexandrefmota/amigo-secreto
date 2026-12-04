@@ -321,7 +321,7 @@ async function pageOrgGroup(gid, aba) {
   app.innerHTML = head + `<div class="note"><b>Não toque nos links dos outros</b>, senão você descobre quem a pessoa tirou.</div>
   <section class="card"><h2>Mande no privado</h2><p class="soft small" style="margin:6px 0 0"><span id="cnt">${nSent}</span> de ${o.msgs.length} enviados</p><div id="pb">${bar(nSent, o.msgs.length)}</div>
   ${o.msgs.map((m, i) => `<div class="msg ${sent[i] ? 'done' : ''}"><b>Para: ${esc(m.to)}</b><p class="soft small" style="margin:4px 0 0">${esc(m.text)}</p>
-    <div class="row" style="margin-top:10px"><button class="btn" data-copy="${i}">Copiar mensagem</button><label class="chk"><input type="checkbox" data-sent="${i}" ${sent[i] ? 'checked' : ''}> Enviado</label></div></div>`).join('')}</section>
+    <div class="row" style="margin-top:10px"><button class="btn" data-copy="${i}">Copiar mensagem</button><a class="btn alt" data-open="${i}" href="${esc(m.url)}" target="_blank" rel="noopener">Abrir link</a><label class="chk"><input type="checkbox" data-sent="${i}" ${sent[i] ? 'checked' : ''}> Enviado</label></div></div>`).join('')}</section>
   <section class="card"><h2>Mensagem pro grupo <span class="soft small" style="font-family:Inter">(opcional)</span></h2><p class="msg small">${esc(groupMsg)}</p><button class="btn alt" id="copyGroup">Copiar mensagem do grupo</button></section>`;
   const setSent = async (i, val) => {
     sent[i] = val; const c = app.querySelector(`[data-sent="${i}"]`); if (c) { c.checked = val; c.closest('.msg').classList.toggle('done', val); }
@@ -330,6 +330,10 @@ async function pageOrgGroup(gid, aba) {
   };
   app.addEventListener('click', (e) => { const b = e.target.closest('[data-copy]'); if (b) { const m = o.msgs[b.dataset.copy]; copy(m.text + '\n' + m.url, 'Mensagem copiada!'); if (!sent[b.dataset.copy]) setSent(b.dataset.copy, true); } });
   $('#copyGroup').addEventListener('click', () => copy(groupMsg));
+  app.addEventListener('click', (e) => {
+    const l = e.target.closest('[data-open]'); if (!l) return;
+    if (!l.dataset.ok) { e.preventDefault(); l.dataset.ok = 1; l.textContent = 'Tocar de novo'; toast('Abrir o link mostra quem a pessoa tirou'); setTimeout(() => { delete l.dataset.ok; l.textContent = 'Abrir link'; }, 4000); }
+  });
   app.addEventListener('change', (e) => { const c = e.target.closest('[data-sent]'); if (c) setSent(c.dataset.sent, c.checked); });
 }
 
