@@ -324,7 +324,7 @@ async function pageEdit(gid) {
     <label for="x">O que mais vai ter?</label><input id="x" maxlength="60" value="${esc(g.extras || '')}" placeholder="Ex.: Jantar, Bingo">
     <label for="nt">Recado</label><input id="nt" maxlength="90" value="${esc(g.note || '')}" placeholder="Ex.: Bora fechar o ano juntos!">
     <p class="soft small" style="margin:14px 0 0">Os participantes e o sorteio não mudam, pra não estragar os links já enviados.</p>
-    <button class="btn full big" style="margin-top:16px">Salvar alterações</button></section></form>
+    </section><button class="btn full big savebar">Salvar alterações</button></form>
   <section class="card"><h2>Excluir sorteio</h2><p class="soft small" style="margin:6px 0 12px">Os links param de funcionar e o sorteio some da sua lista.</p><button class="btn alt danger" id="del">Excluir “${esc(g.title)}”</button></section>`;
   setDecor(themeOf(g)); bindThemePicker(false);
   $('#ef').addEventListener('submit', async (e) => {
@@ -428,7 +428,7 @@ const THEMES = {
 const guessTheme = (t) => { t = String(t || '').toLowerCase(); if (/natal|christmas|noel/.test(t)) return 'natal'; if (/anivers|bday|parab/.test(t)) return 'aniversario'; if (/r[eé]veillon|ano novo|virada/.test(t)) return 'reveillon'; if (/junin|arrai|s[aã]o jo[aã]o/.test(t)) return 'junina'; return 'festa'; };
 const themeOf = (g) => THEMES[g.theme] ? g.theme : guessTheme(g.title);
 
-async function drawInvite(g) {
+async function drawInvite(g, opt = {}) {
   const t = g.title; const T = THEMES[themeOf(g)];
   try { await Promise.all([document.fonts.load('600 120px Fraunces'), document.fonts.load('italic 500 120px Fraunces'), document.fonts.load('600 30px Inter'), document.fonts.load('500 30px Inter')]); } catch {}
   const W = 1080, H = 1080, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
@@ -521,13 +521,15 @@ async function drawInvite(g) {
   if (g.place) {
     lab('LOCAL', 96, top + 150);
     x.fillStyle = T.ink; let pfs = 32, lines; for (; pfs >= 22; pfs -= 2) { x.font = `500 ${pfs}px ${SANS}`; lines = wrapText(g.place, W - 192); if (lines.length <= 2) break; } if (lines.length > 2) { lines = lines.slice(0, 2); lines[1] = lines[1].replace(/\s*\S*$/, '') + '…'; } lines.forEach((ln, i) => x.fillText(ln, 96, top + 192 + i * (pfs + 10)));
+    if (opt.pdf) { const ly = top + 192 + lines.length * (pfs + 10) + 22; x.fillStyle = T.t2; x.font = `700 26px ${SANS}`; x.fillText('Toque aqui pra abrir no mapa  ›', 96, ly); opt.linkArea = { x: 80, y: top + 120, w: W - 160, h: ly - top - 100 }; }
   }
   return new Promise((r) => c.toBlob(r, 'image/png'));
 }
 
 function inviteCard() {
   return `<section class="card" id="inv"><h2>Convite pronto</h2><p class="soft small" style="margin:6px 0 0">Imagem com o título, data, horário, local, valor e o que vai ter na festa. Pra mudar algo, edite o sorteio.</p><div id="invout"><div class="aiph"><span>Montando o convite…</span></div></div>
-    <div class="row" style="margin-top:12px"><a class="btn" id="invdl" download="convite-amigo-secreto.png" hidden>Baixar imagem</a><button class="btn alt" id="invsh" hidden>Compartilhar</button></div></section>`;
+    <div class="row" style="margin-top:12px"><a class="btn" id="invdl" download="convite-amigo-secreto.png" hidden>Baixar imagem</a><button class="btn alt" id="invsh" hidden>Compartilhar imagem</button></div>
+    <div id="pdfbox" hidden><p class="soft small" style="margin:14px 0 8px">Na imagem o endereço não é clicável. No <b>PDF</b>, quem tocar no local abre o mapa.</p><div class="row"><button class="btn alt" id="pdfdl">Baixar PDF com link do mapa</button><button class="btn alt" id="pdfsh" hidden>Compartilhar PDF</button></div></div></section>`;
 }
 async function bindInvite(group) {
   if (!$('#invout')) return; const title = group.title;
@@ -537,6 +539,23 @@ async function bindInvite(group) {
   const dl = $('#invdl'); dl.href = url; dl.hidden = false;
   const file = new File([blob], 'convite-amigo-secreto.png', { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { const sh = $('#invsh'); sh.hidden = false; sh.addEventListener('click', () => navigator.share({ files: [file], text: `🎁 Amigo secreto ${title}!` }).catch(() => {})); }
+  if (group.place || group.mapLink) {
+    $('#pdfbox').hidden = false;
+    let pdfFile = null;
+    const makePdf = async () => {
+      if (pdfFile) return pdfFile;
+      if (!window.jspdf) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; sc.onload = ok; sc.onerror = no; document.head.append(sc); });
+      const opt = { pdf: true }; const b = await drawInvite(group, opt);
+      const dataUrl = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
+      const doc = new window.jspdf.jsPDF({ unit: 'px', format: [1080, 1080], hotfixes: ['px_scaling'] });
+      doc.addImage(dataUrl, 'PNG', 0, 0, 1080, 1080);
+      if (opt.linkArea) doc.link(opt.linkArea.x, opt.linkArea.y, opt.linkArea.w, opt.linkArea.h, { url: mapsUrl(group) });
+      pdfFile = new File([doc.output('blob')], 'convite-amigo-secreto.pdf', { type: 'application/pdf' });
+      return pdfFile;
+    };
+    $('#pdfdl').addEventListener('click', async (e) => { const bt = e.currentTarget; bt.disabled = true; bt.textContent = 'Gerando PDF…'; try { const f = await makePdf(); const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.append(a); a.click(); a.remove(); } catch { toast('Não deu pra gerar o PDF'); } bt.disabled = false; bt.textContent = 'Baixar PDF com link do mapa'; });
+    if (navigator.canShare && navigator.canShare({ files: [new File([''], 'a.pdf', { type: 'application/pdf' })] })) { const ps = $('#pdfsh'); ps.hidden = false; ps.addEventListener('click', async () => { try { const f = await makePdf(); await navigator.share({ files: [f], text: `🎁 Amigo secreto ${title}!` }); } catch {} }); }
+  }
 }
 
 const themePicker = (sel) => `<label>Tema da festa</label><div class="themes" role="radiogroup">${Object.entries(THEMES).map(([k, v]) => `<label class="th"><input type="radio" name="theme" value="${k}" ${k === sel ? 'checked' : ''}><span style="--a:${UI[k][1]};--b:${UI[k][0]}">${esc(v.name)}</span></label>`).join('')}</div>`;
